@@ -18,7 +18,7 @@ export const TN_DISTRICTS = [
   { id: 17, nameEn: "Namakkal", nameTa: "நாமக்கல்", slug: "namakkal", code: "NKL", members: 280, whatsappLink: "https://chat.whatsapp.com/GHZxOfNjXKk1gzlZaxlMlb" },
   { id: 18, nameEn: "Perambalur", nameTa: "பெரம்பலூர்", slug: "perambalur", code: "PEB", members: 110 },
   { id: 19, nameEn: "Pudukkottai", nameTa: "புதுக்கோட்டை", slug: "pudukkottai", code: "PDK", members: 220, whatsappLink: "https://chat.whatsapp.com/F2MlbgeqnNb8Y33iPHM7qL" },
-  { id: 20, nameEn: "Ramanathapuram", nameTa: "இராமநாதபுரம்", slug: "ramanathapuram", code: "RMD", members: 190, whatsappLink: "https://chat.whatsapp.com/I8JfUhzRj960WtBqhbulGW?s=cl&p=a&iam=2" },
+  { id: 20, nameEn: "Ramanathapuram", nameTa: "ராமநாதபுரம்", slug: "ramanathapuram", code: "RMD", members: 190, whatsappLink: "https://chat.whatsapp.com/I8JfUhzRj960WtBqhbulGW?s=cl&p=a&iam=2" },
   { id: 21, nameEn: "Ranipet", nameTa: "ராணிப்பேட்டை", slug: "ranipet", code: "RNP", members: 210, whatsappLink: "https://chat.whatsapp.com/DCrsql7sLT535sjbaAXu7z" },
   { id: 22, nameEn: "Salem", nameTa: "சேலம்", slug: "salem", code: "SLM", members: 640 },
   {

@@ -12,6 +12,7 @@ const mergeWithLocal = (apiDistricts) =>
     const local = findLocalDistrict(d);
     return {
       ...d,
+      nameTa: local?.nameTa || d.nameTa,
       whatsappLink: local?.whatsappLink || d.whatsappLink,
       whatsappLinks: local?.whatsappLinks || d.whatsappLinks,
     };

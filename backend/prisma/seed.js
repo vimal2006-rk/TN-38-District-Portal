@@ -30,7 +30,7 @@ const districts = [
   { nameEn: 'Namakkal',        nameTa: 'நாமக்கல்',           slug: 'namakkal' },
   { nameEn: 'Perambalur',      nameTa: 'பெரம்பலூர்',         slug: 'perambalur' },
   { nameEn: 'Pudukkottai',     nameTa: 'புதுக்கோட்டை',       slug: 'pudukkottai' },
-  { nameEn: 'Ramanathapuram',  nameTa: 'இராமநாதபுரம்',       slug: 'ramanathapuram' },
+  { nameEn: 'Ramanathapuram',  nameTa: 'ராமநாதபுரம்',       slug: 'ramanathapuram' },
   { nameEn: 'Ranipet',         nameTa: 'ராணிப்பேட்டை',       slug: 'ranipet' },
   { nameEn: 'Salem',           nameTa: 'சேலம்',              slug: 'salem' },
   { nameEn: 'Sivaganga',       nameTa: 'சிவகங்கை',           slug: 'sivaganga' },
