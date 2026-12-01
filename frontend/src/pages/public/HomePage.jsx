@@ -15,11 +15,6 @@ import {
   ChevronLeft,
   ChevronRight
 } from 'lucide-react';
-import DistrictCard from '../../components/DistrictCard/DistrictCard';
-import { TN_DISTRICTS } from '../../utils/districtsData';
-import { getCachedData, setCachedData } from '../../utils/clientCache';
-import { useAutoRefresh } from '../../hooks/useAutoRefresh';
-import api from '../../services/api';
 
 const HERO_SLIDES = [
   { id: 1, image: '/hero/hero-1.webp', alt: 'TMSSA Leader 1' },
@@ -185,33 +180,6 @@ export default function HomePage() {
   const isTa = i18n.language === 'ta';
   const isDesktopLg = useIsDesktopLg();
 
-  const initialDistricts = useMemo(() => getCachedData('districts') || TN_DISTRICTS, []);
-  const [districts, setDistricts] = useState(initialDistricts);
-
-  const fetchDistricts = useCallback((isActive = () => true) => {
-    api.get('/districts', { skipDedupe: true })
-      .then((res) => {
-        if (!isActive()) return;
-        if (res.data?.data?.length > 0) {
-          setDistricts(res.data.data);
-          setCachedData('districts', res.data.data);
-        }
-      })
-      .catch(() => {
-        if (isActive() && !getCachedData('districts')) setDistricts(TN_DISTRICTS);
-      });
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    fetchDistricts(() => active);
-    return () => {
-      active = false;
-    };
-  }, [fetchDistricts]);
-
-  useAutoRefresh('districts', fetchDistricts);
-
   const heroBadges = useMemo(
     () => [
       { value: '38', label: isTa ? 'மாவட்டங்கள்' : 'Districts', color: '#60a5fa' },
@@ -231,8 +199,6 @@ export default function HomePage() {
     ],
     [isTa]
   );
-
-  const featuredDistricts = useMemo(() => districts.slice(0, 8), [districts]);
 
   return (
     <div className="space-y-12 sm:space-y-16 pb-16" style={{ backgroundColor: '#F4F7FC' }}>
@@ -484,34 +450,6 @@ export default function HomePage() {
             </Link>
           </div>
 
-        </div>
-      </section>
-
-      {/* ── Featured Districts ──────────────────────────────────────── */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
-        <div className="flex flex-col sm:flex-row items-start sm:items-end justify-between gap-4">
-          <div>
-            <h2 className="text-2xl sm:text-3xl font-bold" style={{ color: '#172554' }}>
-              {isTa ? 'தமிழ்நாடு மாவட்டங்கள்' : 'Districts of Tamil Nadu'}
-            </h2>
-            <p className="text-sm mt-1" style={{ color: '#64748B' }}>
-              {isTa ? 'அனைத்து 38 மாவட்டங்களின் விவரங்கள் மற்றும் வாட்ஸ்அப் தொடர்புகள்' : 'Browse individual district details, leadership, and WhatsApp links'}
-            </p>
-          </div>
-          <Link
-            to="/districts"
-            className="font-semibold text-sm hover:underline flex items-center gap-1"
-            style={{ color: '#123DAA' }}
-          >
-            <span>{isTa ? 'அனைத்து மாவட்டங்களையும் காண்க' : 'View all 38 districts'}</span>
-            <ArrowRight size={16} />
-          </Link>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
-          {featuredDistricts.map((d) => (
-            <DistrictCard key={d.id || d.slug} district={d} />
-          ))}
         </div>
       </section>
 
