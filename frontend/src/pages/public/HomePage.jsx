@@ -44,7 +44,8 @@ const SALES_SERVICE_GROUPS = [
 
 const HERO_SLIDES = [
   { id: 1, image: '/hero/hero-1.webp', alt: 'TMSSA Leader 1' },
-  { id: 2, image: '/hero/hero-2.webp', alt: 'TMSSA Leader 2' }
+  { id: 2, image: '/hero/hero-2.webp', alt: 'TMSSA Leader 2' },
+  { id: 3, image: '/hero/hero-3.webp', alt: 'TMSSA Leader 3' }
 ];
 
 const MOBILE_BUSINESS_POINTS = [
