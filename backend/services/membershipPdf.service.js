@@ -402,4 +402,4 @@ const generateReceiptPdf = async (application, settings) => {
   });
 };
 
-module.exports = { generateApplicationPdf, generateReceiptPdf };
+module.exports = { generateApplicationPdf, generateReceiptPdf, loadImageBuffer };

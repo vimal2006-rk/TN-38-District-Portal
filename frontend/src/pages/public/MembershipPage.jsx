@@ -12,6 +12,7 @@ import {
   AlertCircle,
   Eye,
   EyeOff,
+  Loader2,
 } from 'lucide-react';
 import { TN_DISTRICTS } from '../../utils/districtsData';
 import { getCachedData, setCachedData, clearCachedData } from '../../utils/clientCache';
@@ -107,6 +108,7 @@ export default function MembershipPage() {
   const [errors, setErrors] = useState({});
 
   const previewUrlsRef = useRef({ photo: '', signature: '', screenshot: '' });
+  const submitLockRef = useRef(false);
 
   const revokePreviewUrl = useCallback((key) => {
     const current = previewUrlsRef.current[key];
@@ -252,11 +254,13 @@ export default function MembershipPage() {
 
   const handleSubmit = useCallback(async (e) => {
     e.preventDefault();
+    if (submitLockRef.current || submitting) return;
     if (!validateForm()) {
       toast.error(isTa ? 'தயவுசெய்து சிவப்பு நிறப் புலங்களைச் சரிபார்க்கவும்' : 'Please fix the highlighted errors before submitting.');
       return;
     }
 
+    submitLockRef.current = true;
     setSubmitting(true);
     try {
       const fd = new FormData();
@@ -267,16 +271,17 @@ export default function MembershipPage() {
       if (sigFile) fd.append('signature', sigFile);
       if (screenshotFile) fd.append('paymentScreenshot', screenshotFile);
 
-      const res = await api.post('/membership/register', fd);
+      const res = await api.post('/membership/submit', fd);
       clearCachedData('membership_config');
       setSubmittedData(res.data?.data);
       toast.success(isTa ? 'விண்ணப்பம் வெற்றிகரமாக சமர்ப்பிக்கப்பட்டது!' : 'Membership application submitted!');
     } catch (err) {
       toast.error(err.response?.data?.message || 'Submission failed. Please verify your details and try again.');
     } finally {
+      submitLockRef.current = false;
       setSubmitting(false);
     }
-  }, [validateForm, isTa, form, photoFile, sigFile, screenshotFile]);
+  }, [validateForm, submitting, isTa, form, photoFile, sigFile, screenshotFile]);
 
   const handleResetForm = useCallback(() => {
     revokePreviewUrl('photo');
@@ -872,13 +877,17 @@ export default function MembershipPage() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full py-3.5 rounded-2xl text-white font-bold text-sm sm:text-base shadow-md flex items-center justify-center gap-2 transition disabled:opacity-60"
+                className="w-full py-3.5 rounded-2xl text-white font-bold text-sm sm:text-base shadow-md flex items-center justify-center gap-2 transition disabled:opacity-60 disabled:cursor-not-allowed"
                 style={{ backgroundColor: '#09246B' }}
               >
-                <ShieldCheck size={18} />
+                {submitting ? (
+                  <Loader2 size={18} className="animate-spin" />
+                ) : (
+                  <ShieldCheck size={18} />
+                )}
                 <span>
                   {submitting
-                    ? 'Submitting Application & Generating PDF...'
+                    ? 'Submitting Application & Sending Notification...'
                     : `Submit Membership Application (₹${selectedAmount})`}
                 </span>
               </button>

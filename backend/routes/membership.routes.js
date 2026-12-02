@@ -22,6 +22,7 @@ const registerLimiter = rateLimit({
 router.get('/config', getMembershipConfig);
 
 // Public membership registration with rate limit + photo, optional signature & payment screenshot
+router.post('/submit', registerLimiter, uploadMembershipFiles, registerMembership);
 router.post('/register', registerLimiter, uploadMembershipFiles, registerMembership);
 
 // Protected PDF downloads (via signed download token or Admin JWT)

@@ -10,6 +10,7 @@ const {
   verifyPdfDownloadToken,
 } = require('../utils/crypto');
 const { generateApplicationPdf, generateReceiptPdf } = require('../services/membershipPdf.service');
+const { sendNewMembershipNotification } = require('../services/emailService');
 
 const isValidAadhaarVerhoeff = (num) => {
   const digits = String(num).replace(/\D/g, '');
@@ -281,6 +282,9 @@ const registerMembership = async (req, res, next) => {
           termsAccepted: true,
           membershipStatus: 'PENDING',
         },
+        include: {
+          district: { select: { nameEn: true, nameTa: true } },
+        },
       });
 
       const paymentRecord = await tx.membershipPayment.create({
@@ -331,7 +335,7 @@ const registerMembership = async (req, res, next) => {
 
       await tx.membershipDocument.createMany({ data: docs });
 
-      return { appRecord, paymentRecord };
+      return { appRecord, paymentRecord, docs };
     });
 
     const pdfToken = signPdfDownloadToken(created.appRecord.serialNumber);
@@ -343,6 +347,13 @@ const registerMembership = async (req, res, next) => {
       entityId: created.appRecord.id,
       details: `New application ${created.appRecord.serialNumber} from ${created.appRecord.applicantName} (UTR: ${cleanTxn})`,
       req,
+    });
+
+    await sendNewMembershipNotification({
+      application: created.appRecord,
+      payment: created.paymentRecord,
+      documents: created.docs,
+      settings,
     });
 
     return res.status(201).json({
