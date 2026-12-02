@@ -183,7 +183,7 @@ model MembershipSetting {
   regNumber         String   @default("Regd : 23/2025")
   address           String   @default("234 Meenakshi Bazar, Scott Road, Madurai - 625001")
   helpline1         String   @default("+91 99447 73668")
-  helpline2         String   @default("+91 97879 75782")
+  helpline2         String   @default("+91 93637 73668")
   annualFee         Int      @default(1200)
   halfYearlyFee     Int      @default(600)
   upiId             String   @default("tnmssa@upi")

@@ -147,7 +147,7 @@ const drawHeader = (doc, settings) => {
     .fillColor('#B91C1C')
     .font('Helvetica-Bold')
     .text(
-      `${settings?.helpline1 || '+91 99447 73668'}   |   ${settings?.helpline2 || '+91 97879 75782'}`,
+      `${settings?.helpline1 || '+91 99447 73668'}   |   ${settings?.helpline2 || '+91 93637 73668'}`,
       105,
       89,
       { width: 452, align: 'center' }

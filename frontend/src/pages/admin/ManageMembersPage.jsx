@@ -165,7 +165,7 @@ export default function ManageMembersPage() {
     halfYearlyFee: 600,
     upiId: 'tnmssa@upi',
     helpline1: '+91 99447 73668',
-    helpline2: '+91 97879 75782',
+    helpline2: '+91 93637 73668',
     address: '',
     termsText: '',
     qrCodeUrl: '/tmssa-qr.webp',

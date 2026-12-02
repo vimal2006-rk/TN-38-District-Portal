@@ -81,7 +81,7 @@ export default function MembershipPage() {
       regNumber: 'Regd : 23/2025',
       address: '234 Meenakshi Bazar, Scott Road, Madurai - 625001',
       helpline1: '+91 99447 73668',
-      helpline2: '+91 97879 75782',
+      helpline2: '+91 93637 73668',
       annualFee: 1200,
       halfYearlyFee: 600,
       qrCodeUrl: '/tmssa-qr.webp',

@@ -89,7 +89,9 @@ function Footer() {
               </li>
               <li className="flex items-center gap-3">
                 <Mail size={15} style={{ color: '#F07818' }} className="flex-shrink-0" />
-                <span className="text-blue-300">info@tnmssa.com</span>
+                <a href="mailto:sariff1980007@gmail.com" className="text-blue-300 hover:text-white transition-colors">
+                  sariff1980007@gmail.com
+                </a>
               </li>
             </ul>
 
