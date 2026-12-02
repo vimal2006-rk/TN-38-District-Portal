@@ -5,13 +5,9 @@ import {
   MapPin,
   MessageCircle,
   ArrowRight,
-  Smartphone,
   ShoppingBag,
   Wrench,
-  Truck,
   BadgeCheck,
-  CheckCircle2,
-  Store,
   ChevronLeft,
   ChevronRight,
   ExternalLink
@@ -46,57 +42,6 @@ const HERO_SLIDES = [
   { id: 1, image: '/hero/hero-1.webp', alt: 'TMSSA Leader 1' },
   { id: 2, image: '/hero/hero-2.webp', alt: 'TMSSA Leader 2' },
   { id: 3, image: '/hero/hero-3.webp', alt: 'TMSSA Leader 3' }
-];
-
-const MOBILE_BUSINESS_POINTS = [
-  {
-    num: '01',
-    icon: Store,
-    titleEn: 'Statewide Mobile Retail & Dealer Directory',
-    titleTa: 'மாநில அளவிலான மொபைல் டீலர் அடைவு',
-    descEn: 'Unified directory cataloging verified retail showrooms, wholesale stockists, and authorized dealers across every taluk in all 38 districts.',
-    descTa: 'தமிழ்நாட்டின் 38 மாவட்டங்களிலும் உள்ள சரிபார்க்கப்பட்ட சில்லறை ஷோரூம்கள், மொத்த விற்பனையாளர்கள் மற்றும் டீலர்களின் முழுமையான அடைவு.'
-  },
-  {
-    num: '02',
-    icon: ShoppingBag,
-    titleEn: 'Direct Brand & Wholesale Pricing Network',
-    titleTa: 'நேரடி பிராண்ட் & மொத்த விலை சலுகைகள்',
-    descEn: 'Connect directly with primary distributors for high-margin deals on Android smartphones, iPhones, smartwatches, and bulk accessories.',
-    descTa: 'முன்னணி ஸ்மார்ட்போன் பிராண்டுகள் மற்றும் மொத்த உதிரிபாகங்கள் மீது நேரடி டீலர் மொத்த விலை மற்றும் கூடுதல் லாப சலுகைகள்.'
-  },
-  {
-    num: '03',
-    icon: Wrench,
-    titleEn: '100% Genuine Spare Parts & Display Supply',
-    titleTa: 'அசல் உதிரிபாகங்கள் & டிஸ்பிளே விநியோகம்',
-    descEn: 'Fast procurement channel for original touch screens (Folder/OG Displays), batteries, IC chips, and technician service equipment.',
-    descTa: 'அனைத்து மாடல் போன்களுக்கான அசல் டிஸ்பிளே, பேட்டரி, மதர்போர்ட் பாகங்கள் மற்றும் பழுது நீக்கும் கருவிகள் உடனுக்குடன் பெறலாம்.'
-  },
-  {
-    num: '04',
-    icon: MessageCircle,
-    titleEn: '38 District B2B WhatsApp Trade Groups',
-    titleTa: '38 மாவட்ட B2B வாட்ஸ்அப் வர்த்தக குழுக்கள்',
-    descEn: 'Instant daily broadcast of price drops, flash sale allocations, new model arrivals, and inter-dealer stock exchange within your district.',
-    descTa: 'உங்கள் மாவட்டத்திற்குள் புதிய மாடல்கள் வருகை, தினசரி விலை மாற்றங்கள் மற்றும் ஸ்டாக் பரிமாற்றங்களுக்கான சிறப்பு வாட்ஸ்அப் குழுக்கள்.'
-  },
-  {
-    num: '05',
-    icon: Truck,
-    titleEn: 'Inter-District Express Delivery & Bus Logistics',
-    titleTa: 'மாவட்டங்களுக்கிடையேயான விரைவு பார்சல் சேவை',
-    descEn: 'Rapid courier and parcel tie-ups connecting Chennai, Coimbatore, Madurai, Trichy, and Salem to all 38 district centers within 12-24 hours.',
-    descTa: 'சென்னை, கோவை, மதுரை போன்ற முக்கிய நகரங்களிலிருந்து அனைத்து 38 மாவட்ட மையங்களுக்கும் ஒரே நாளில் பார்சல் சென்றடையும் விரைவு சேவை.'
-  },
-  {
-    num: '06',
-    icon: BadgeCheck,
-    titleEn: 'Verified Merchant Membership & Trade Security',
-    titleTa: 'அங்கீகரிக்கப்பட்ட வணிகர் உறுப்பினர் & பாதுகாப்பு',
-    descEn: 'Official digital ID card, store verification badge, dealer warranty dispute mediation, and business protection for mobile shop owners.',
-    descTa: 'அங்கீகரிக்கப்பட்ட டிஜிட்டல் உறுப்பினர் அட்டை, கடை சரிபார்ப்பு பேட்ஜ் மற்றும் வர்த்தக தகராறுகளுக்கான சட்டரீதியான உதவி பாதுகாப்பு.'
-  }
 ];
 
 function useIsDesktopLg() {
@@ -372,111 +317,6 @@ export default function HomePage() {
               <div className="text-xs sm:text-sm font-medium" style={{ color: '#64748B' }}>{stat.label}</div>
             </div>
           ))}
-        </div>
-      </section>
-
-      {/* ── Mobile Business Section ─────────────────────────────────── */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="bg-white rounded-3xl border p-6 sm:p-10 shadow-sm space-y-10" style={{ borderColor: '#E2E8F0' }}>
-
-          {/* Section Header */}
-          <div className="max-w-4xl mx-auto text-center space-y-4">
-            <div
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider"
-              style={{ backgroundColor: '#EEF2FF', color: '#123DAA' }}
-            >
-              <Smartphone size={15} />
-              <span>{isTa ? '38 மாவட்ட மொபைல் போன் வணிகக் கட்டமைப்பு' : '38 District Mobile Phone Business Network'}</span>
-            </div>
-
-            <h2 className="text-2xl sm:text-4xl font-extrabold leading-tight" style={{ color: '#172554' }}>
-              {isTa
-                ? 'தமிழ்நாடு 38 மாவட்ட மொபைல் போன் வணிகம் & தொழில் கூட்டமைப்பு'
-                : 'Tamil Nadu 38 District Mobile Phone Business & Trade Network'}
-            </h2>
-
-            {/* Definition Box */}
-            <div
-              className="bg-white border-l-4 p-5 rounded-2xl shadow-sm text-left sm:text-center mt-4"
-              style={{ borderLeftColor: '#123DAA', backgroundColor: '#F4F7FC' }}
-            >
-              <p className="text-xs sm:text-sm font-semibold uppercase tracking-wider mb-1" style={{ color: '#123DAA' }}>
-                {isTa ? 'அமைப்பின் விளக்கம் (Sample Definition)' : 'Overview & Business Definition'}
-              </p>
-              <p className="text-sm sm:text-base leading-relaxed" style={{ color: '#172554' }}>
-                {isTa
-                  ? 'தமிழ்நாட்டின் அனைத்து 38 மாவட்டங்களிலும் உள்ள ஸ்மார்ட்போன் விற்பனையாளர்கள், ஷோரூம் உரிமையாளர்கள், மொத்த வியாபாரிகள், உதிரிபாகங்கள் விநியோகஸ்தர்கள் மற்றும் சர்வீஸ் சென்டர்களை ஒரே குடையின் கீழ் இணைக்கும் மாநில அளவிலான ஒருங்கிணைந்த B2B வர்த்தக தளம். இது மாவட்ட வாரியான உடனடி ஸ்டாக் தகவல்கள், மொத்த விலை நிர்ணயம் மற்றும் நம்பகமான வியாபார ஒத்துழைப்பை வழங்குகிறது.'
-                  : 'The Tamil Nadu 38 District Mobile Phone Business Portal is a state-wide unified B2B & retail platform uniting smartphone dealers, showroom owners, wholesale distributors, genuine spare parts suppliers, and certified repair technicians across all 38 districts of Tamil Nadu. It provides direct price transparency, district-wise inventory coordination, and verified trade community backing.'}
-              </p>
-            </div>
-          </div>
-
-          {/* 6 Key Points Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {MOBILE_BUSINESS_POINTS.map((point) => {
-              const Icon = point.icon;
-              return (
-                <div
-                  key={point.num}
-                  className="bg-white rounded-2xl p-6 border border-[#E2E8F0] hover:border-[#123DAA] shadow-sm hover:shadow-md transition-all flex flex-col justify-between group cursor-default"
-                >
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between">
-                      <span
-                        className="w-10 h-10 rounded-xl flex items-center justify-center transition-colors"
-                        style={{ backgroundColor: '#EEF2FF', color: '#123DAA' }}
-                      >
-                        <Icon size={20} />
-                      </span>
-                      <span className="text-2xl font-black font-mono" style={{ color: '#E2E8F0' }}>
-                        {point.num}
-                      </span>
-                    </div>
-
-                    <div>
-                      <h3 className="text-base font-bold" style={{ color: '#172554' }}>
-                        {isTa ? point.titleTa : point.titleEn}
-                      </h3>
-                      <p className="text-xs font-semibold mt-0.5" style={{ color: '#F07818' }}>
-                        {isTa ? point.titleEn : point.titleTa}
-                      </p>
-                    </div>
-
-                    <p className="text-xs leading-relaxed" style={{ color: '#64748B' }}>
-                      {isTa ? point.descTa : point.descEn}
-                    </p>
-                  </div>
-
-                  <div className="pt-4 mt-2 border-t flex items-center gap-1.5 text-[11px] font-semibold" style={{ borderColor: '#E2E8F0', color: '#16A34A' }}>
-                    <CheckCircle2 size={13} />
-                    <span>{isTa ? 'அனைத்து 38 மாவட்டங்களிலும் செயல்படுகிறது' : 'Active across all 38 districts'}</span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Business Registration Strip */}
-          <div
-            className="rounded-2xl p-6 text-white flex flex-col sm:flex-row items-center justify-between gap-4 shadow-md"
-            style={{ background: 'linear-gradient(135deg, #123DAA, #2463D4)' }}
-          >
-            <div>
-              <h4 className="font-bold text-base sm:text-lg">
-                {isTa ? 'உங்கள் மொபைல் கடையை 38 மாவட்ட அமைப்பில் இணைக்க விரும்புகிறீர்களா?' : 'Are you a Mobile Store Owner or Distributor?'}
-              </h4>
-              <p className="text-xs sm:text-sm text-blue-100 mt-1">
-                {isTa ? 'உங்கள் மாவட்ட வாட்ஸ்அப் குழுவில் இணைந்து நேரடி வர்த்தக சலுகைகளைப் பெறுங்கள்.' : 'Register your store today to join your district official B2B trade group.'}
-              </p>
-            </div>
-            <Link
-              to="/membership"
-              className="px-6 py-2.5 rounded-xl font-bold text-xs sm:text-sm whitespace-nowrap shadow transition bg-[#F07818] hover:bg-[#d4660f] text-white"
-            >
-              {isTa ? 'இப்போதே பதிவு செய்க' : 'Register Store Now'}
-            </Link>
-          </div>
-
         </div>
       </section>
 
