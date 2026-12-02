@@ -321,99 +321,103 @@ export default function HomePage() {
       </section>
 
       {/* ── Sales & Service WhatsApp Groups ─────────────────────────── */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
-        <div className="flex flex-col sm:flex-row items-start sm:items-end justify-between gap-4">
-          <div>
-            <h2 className="text-2xl sm:text-3xl font-bold" style={{ color: '#172554' }}>
-              {isTa ? 'சேல்ஸ் & சர்வீஸ்' : 'Sales & Service'}
-            </h2>
-            <p className="text-sm mt-1" style={{ color: '#64748B' }}>
-              {isTa
-                ? 'தமிழ்நாடு மொபைல் சேல்ஸ் மற்றும் சர்வீஸ் அதிகாரப்பூர்வ வாட்ஸ்அப் குழுக்கள்'
-                : 'Official Tamil Nadu Mobile Sales and Service WhatsApp community groups'}
-            </p>
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="bg-white rounded-3xl border p-6 sm:p-10 shadow-sm space-y-8" style={{ borderColor: '#E2E8F0' }}>
+          <div className="flex flex-col sm:flex-row items-start sm:items-end justify-between gap-4 border-b pb-5" style={{ borderColor: '#E2E8F0' }}>
+            <div>
+              <h2 className="text-2xl sm:text-3xl font-extrabold" style={{ color: '#172554' }}>
+                {isTa
+                  ? 'தமிழ்நாடு மொபைல் கடைகள், சேல்ஸ் & சர்வீசஸ் கூட்டமைப்பு'
+                  : 'Tamil Nadu Mobile Shops, Sales & Services Network'}
+              </h2>
+              <p className="text-sm mt-1" style={{ color: '#64748B' }}>
+                {isTa
+                  ? 'அதிகாரப்பூர்வ சேல்ஸ் & சர்வீஸ் வாட்ஸ்அப் குழுக்கள்'
+                  : 'Official Tamil Nadu Mobile Sales and Service WhatsApp community groups'}
+              </p>
+            </div>
+            <Link
+              to="/whatsapp-groups"
+              className="font-semibold text-sm hover:underline flex items-center gap-1 flex-shrink-0"
+              style={{ color: '#123DAA' }}
+            >
+              <span>{isTa ? 'அனைத்து 38 மாவட்ட குழுக்களைக் காண்க' : 'View all 38 WhatsApp groups'}</span>
+              <ArrowRight size={16} />
+            </Link>
           </div>
-          <Link
-            to="/whatsapp-groups"
-            className="font-semibold text-sm hover:underline flex items-center gap-1"
-            style={{ color: '#123DAA' }}
-          >
-            <span>{isTa ? 'அனைத்து 38 மாவட்ட குழுக்களைக் காண்க' : 'View all 38 WhatsApp groups'}</span>
-            <ArrowRight size={16} />
-          </Link>
-        </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {SALES_SERVICE_GROUPS.map((grp) => {
-            const Icon = grp.icon;
-            return (
-              <div
-                key={grp.id}
-                className="bg-white rounded-2xl shadow-sm hover:shadow-md transition-all duration-300 overflow-hidden border flex flex-col justify-between"
-                style={{ borderColor: '#E2E8F0' }}
-              >
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {SALES_SERVICE_GROUPS.map((grp) => {
+              const Icon = grp.icon;
+              return (
                 <div
-                  className="h-1.5 w-full"
-                  style={{ background: 'linear-gradient(90deg, #123DAA 0%, #2463D4 100%)' }}
-                />
+                  key={grp.id}
+                  className="bg-white rounded-2xl shadow-sm hover:shadow-md transition-all duration-300 overflow-hidden border flex flex-col justify-between"
+                  style={{ borderColor: '#E2E8F0' }}
+                >
+                  <div
+                    className="h-1.5 w-full"
+                    style={{ background: 'linear-gradient(90deg, #123DAA 0%, #2463D4 100%)' }}
+                  />
 
-                <div className="p-6 flex flex-col flex-grow justify-between space-y-5">
-                  <div className="space-y-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-center gap-3">
-                        <span
-                          className="w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0"
-                          style={{ backgroundColor: '#EEF2FF', color: '#123DAA' }}
-                        >
-                          <Icon size={22} />
-                        </span>
-                        <div>
-                          <h3 className="text-xl font-bold flex items-center gap-2" style={{ color: '#172554' }}>
-                            <span>{isTa ? grp.titleTa : grp.titleEn}</span>
-                            <span
-                              className="inline-block w-2.5 h-2.5 rounded-full ring-2 ring-green-200 flex-shrink-0"
-                              style={{ backgroundColor: '#16A34A' }}
-                              title="Official WhatsApp Group"
-                            />
-                          </h3>
-                          <p className="text-xs font-semibold" style={{ color: '#F07818' }}>
-                            {isTa ? grp.titleEn : grp.titleTa}
-                          </p>
+                  <div className="p-6 flex flex-col flex-grow justify-between space-y-5">
+                    <div className="space-y-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                          <span
+                            className="w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0"
+                            style={{ backgroundColor: '#EEF2FF', color: '#123DAA' }}
+                          >
+                            <Icon size={22} />
+                          </span>
+                          <div>
+                            <h3 className="text-xl font-bold flex items-center gap-2" style={{ color: '#172554' }}>
+                              <span>{isTa ? grp.titleTa : grp.titleEn}</span>
+                              <span
+                                className="inline-block w-2.5 h-2.5 rounded-full ring-2 ring-green-200 flex-shrink-0"
+                                style={{ backgroundColor: '#16A34A' }}
+                                title="Official WhatsApp Group"
+                              />
+                            </h3>
+                            <p className="text-xs font-semibold" style={{ color: '#F07818' }}>
+                              {isTa ? grp.titleEn : grp.titleTa}
+                            </p>
+                          </div>
                         </div>
+                        <span
+                          className="px-2.5 py-0.5 rounded-full font-bold text-[10px] flex-shrink-0"
+                          style={{ backgroundColor: '#DCFCE7', color: '#16A34A' }}
+                        >
+                          OFFICIAL
+                        </span>
                       </div>
-                      <span
-                        className="px-2.5 py-0.5 rounded-full font-bold text-[10px] flex-shrink-0"
-                        style={{ backgroundColor: '#DCFCE7', color: '#16A34A' }}
-                      >
-                        OFFICIAL
-                      </span>
+
+                      <p className="text-sm font-medium text-gray-700 leading-relaxed">
+                        {isTa ? grp.subTa : grp.subEn}
+                      </p>
+                      <p className="text-xs font-medium text-gray-500">
+                        {isTa ? grp.noteTa : grp.noteEn}
+                      </p>
                     </div>
 
-                    <p className="text-sm font-medium text-gray-700 leading-relaxed">
-                      {isTa ? grp.subTa : grp.subEn}
-                    </p>
-                    <p className="text-xs font-medium text-gray-500">
-                      {isTa ? grp.noteTa : grp.noteEn}
-                    </p>
+                    <a
+                      href={grp.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full py-3 px-4 rounded-xl text-white font-semibold text-sm flex items-center justify-center gap-2 transition-all shadow-sm bg-[#16A34A] hover:bg-[#15803d]"
+                    >
+                      <ExternalLink size={16} />
+                      <span>
+                        {isTa
+                          ? `${grp.titleTa} வாட்ஸ்அப் குழுவில் இணையவும்`
+                          : `Join ${grp.titleEn} WhatsApp Group`}
+                      </span>
+                    </a>
                   </div>
-
-                  <a
-                    href={grp.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full py-3 px-4 rounded-xl text-white font-semibold text-sm flex items-center justify-center gap-2 transition-all shadow-sm bg-[#16A34A] hover:bg-[#15803d]"
-                  >
-                    <ExternalLink size={16} />
-                    <span>
-                      {isTa
-                        ? `${grp.titleTa} வாட்ஸ்அப் குழுவில் இணையவும்`
-                        : `Join ${grp.titleEn} WhatsApp Group`}
-                    </span>
-                  </a>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       </section>
 
