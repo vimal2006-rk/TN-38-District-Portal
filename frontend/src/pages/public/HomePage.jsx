@@ -301,8 +301,8 @@ export default function HomePage() {
                 </div>
                 <p className="text-xs sm:text-sm md:text-base text-blue-50 leading-[1.65] font-normal">
                   {isTa
-                    ? 'இந்த சங்கத்தின் தலைவராகப் பொறுப்பேற்று, பல்வேறு மொபைல் கடை உரிமையாளர்களை ஒருங்கிணைத்து, அவர்களின் வளர்ச்சிக்கும் நலனுக்கும் தொடர்ந்து பாடுபட்டு வருகிறார். வணிகர்களின் பிரச்சினைகளுக்குத் தீர்வு காண்பது, அவர்களின் உரிமைகளைப் பாதுகாப்பது மற்றும் அனைவரையும் ஒன்றிணைத்து முன்னேற்றப் பாதையில் அழைத்துச் செல்வது இவரது முக்கிய நோக்கமாகும்.'
-                    : 'As the President of the Association, he is committed to bringing mobile shop owners together and supporting their growth and welfare. His primary objectives are to address the challenges faced by business owners, protect their rights, and unite them towards a stronger and more progressive future.'}
+                    ? 'இந்த சங்கத்தின் தலைவராகப் பொறுப்பேற்று, பல்வேறு மொபைல் கடை உரிமையாளர்களை அனைத்து கடை உரிமையாளர்கள், மொபைல் விற்பனையாளர்கள் மற்றும் மொபைல் சர்வீஸ் டெக்னீஷியன்களையும் ஒருங்கிணைத்து, அவர்களின் வாழ்க்கைத் தரம் மற்றும் தொழில் வளர்ச்சியை மேம்படுத்தி, அனைவரையும் ஒரே நோக்கத்தின் கீழ் ஒன்றிணைத்து, தமிழ்நாடு முழுவதும் ஒரே நிலை, ஒரே விலை என்ற கொள்கையை உருவாக்குவதே இவரது முக்கிய நோக்கமாகும்.'
+                    : 'His primary objective is to unite all mobile shop owners, mobile sales professionals, and mobile service technicians under one platform, improve their standard of living and business growth, and establish the principle of “One Standard, One Price” across Tamil Nadu.'}
                 </p>
               </div>
 
