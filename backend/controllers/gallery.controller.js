@@ -42,31 +42,62 @@ const getAllGallery = async (req, res, next) => {
     const usePagination = page !== undefined || limit !== undefined;
     const pageNum = Math.max(1, parseInt(page || '1', 10));
     const pageSize = Math.min(50, Math.max(1, parseInt(limit || '16', 10)));
+    const normalizedCategory = category && category !== 'ALL' ? category : 'ALL';
+    const normalizedMediaType = mediaType === 'IMAGE' || mediaType === 'VIDEO' ? mediaType : 'ALL';
 
-    const cacheKey = !isAdmin && !search && !category && !mediaType && !usePagination
-      ? `gallery:public:${districtId || 'all'}`
+    const cacheKey = !isAdmin && !search
+      ? `gallery:public:${districtId || 'all'}:${normalizedCategory}:${normalizedMediaType}:${usePagination ? `${pageNum}:${pageSize}` : 'all'}`
       : null;
     if (cacheKey) {
       const cached = getCache(cacheKey);
       if (cached) {
-        res.set('Cache-Control', 'public, max-age=0, must-revalidate');
+        res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
         return res.status(200).json(cached);
       }
     }
 
-    const [gallery, total] = await Promise.all([
+    const categoriesWhere = { isPublished: true };
+    if (districtId) categoriesWhere.districtId = parseInt(districtId, 10);
+
+    const [gallery, total, categoryRows] = await Promise.all([
       prisma.gallery.findMany({
         where,
         orderBy: { createdAt: 'desc' },
-        include: { district: { select: { id: true, nameEn: true, nameTa: true } } },
+        select: {
+          id: true,
+          districtId: true,
+          titleEn: true,
+          titleTa: true,
+          description: true,
+          category: true,
+          album: true,
+          mediaUrl: true,
+          mediaType: true,
+          caption: true,
+          isPublished: true,
+          createdAt: true,
+          district: { select: { id: true, nameEn: true, nameTa: true } },
+        },
         ...(usePagination ? { skip: (pageNum - 1) * pageSize, take: pageSize } : {}),
       }),
       prisma.gallery.count({ where }),
+      !isAdmin
+        ? prisma.gallery.findMany({
+            where: categoriesWhere,
+            distinct: ['category'],
+            select: { category: true },
+          })
+        : Promise.resolve(null),
     ]);
+
+    const categories = categoryRows
+      ? Array.from(new Set(categoryRows.map((c) => c.category || 'General'))).sort()
+      : undefined;
 
     const payload = {
       success: true,
       data: gallery,
+      ...(categories ? { categories } : {}),
       pagination: {
         total,
         page: pageNum,
@@ -76,8 +107,8 @@ const getAllGallery = async (req, res, next) => {
     };
 
     if (cacheKey) {
-      setCache(cacheKey, payload, 30000);
-      res.set('Cache-Control', 'public, max-age=0, must-revalidate');
+      setCache(cacheKey, payload, 120000);
+      res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
     } else if (isAdmin) {
       res.set('Cache-Control', 'no-store');
     }

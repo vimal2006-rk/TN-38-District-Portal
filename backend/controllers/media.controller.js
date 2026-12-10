@@ -72,12 +72,35 @@ const serveMediaById = async (req, res, next) => {
     }
 
     res.setHeader('Content-Type', media.mimeType);
-    res.setHeader('Content-Length', media.data.length);
+    res.setHeader('Accept-Ranges', 'bytes');
     res.setHeader('ETag', etag);
     res.setHeader('Cache-Control', 'public, max-age=31536000, s-maxage=31536000, immutable');
     res.setHeader('CDN-Cache-Control', 'public, max-age=31536000, immutable');
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-    return res.status(200).send(media.data);
+
+    const totalLength = media.data.length;
+    const rangeHeader = req.headers.range;
+    if (rangeHeader && rangeHeader.startsWith('bytes=')) {
+      const [startStr, endStr] = rangeHeader.replace(/bytes=/, '').split('-');
+      let start = startStr ? parseInt(startStr, 10) : 0;
+      let end = endStr ? parseInt(endStr, 10) : totalLength - 1;
+      if (!startStr && endStr) {
+        start = Math.max(0, totalLength - parseInt(endStr, 10));
+        end = totalLength - 1;
+      }
+      if (Number.isNaN(start) || Number.isNaN(end) || start < 0 || start >= totalLength || end < start) {
+        res.setHeader('Content-Range', `bytes */${totalLength}`);
+        return res.status(416).end();
+      }
+      end = Math.min(end, totalLength - 1);
+      const chunk = media.data.subarray(start, end + 1);
+      res.setHeader('Content-Range', `bytes ${start}-${end}/${totalLength}`);
+      res.setHeader('Content-Length', chunk.length);
+      return req.method === 'HEAD' ? res.status(206).end() : res.status(206).send(chunk);
+    }
+
+    res.setHeader('Content-Length', totalLength);
+    return req.method === 'HEAD' ? res.status(200).end() : res.status(200).send(media.data);
   } catch (err) {
     next(err);
   }

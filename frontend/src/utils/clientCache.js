@@ -1,11 +1,13 @@
 /**
- * Lightweight Stale-While-Revalidate sessionStorage cache with cross-tab live sync
- * so admin uploads and edits appear immediately across open tabs.
+ * Lightweight Stale-While-Revalidate cache backed by sessionStorage + localStorage
+ * with cross-tab live sync so public data renders instantly on repeat visits even while
+ * the backend wakes up, and admin edits invalidate caches across open tabs.
  */
 const PREFIX = 'tmssa_swr_';
 const CHANNEL_NAME = 'tnmssa_cache_sync';
 const STORAGE_PING_KEY = 'tnmssa_cache_ping';
 const LOCAL_EVENT_NAME = 'tnmssa:cache-invalidated';
+const DEFAULT_LOCAL_TTL_MS = 24 * 60 * 60 * 1000;
 
 let channel = null;
 const getBroadcastChannel = () => {
@@ -20,34 +22,67 @@ const getBroadcastChannel = () => {
   return channel;
 };
 
-const removeSessionKey = (key) => {
+const removeStorageKey = (key) => {
   try {
     sessionStorage.removeItem(`${PREFIX}${key}`);
   } catch {
     // Ignore storage errors
   }
-};
-
-export const getCachedData = (key) => {
   try {
-    const raw = sessionStorage.getItem(`${PREFIX}${key}`);
-    if (!raw) return null;
-    return JSON.parse(raw);
+    localStorage.removeItem(`${PREFIX}${key}`);
   } catch {
-    return null;
+    // Ignore storage errors
   }
 };
 
-export const setCachedData = (key, data) => {
+const parseCachedValue = (raw, maxAgeMs) => {
+  if (!raw) return null;
+  const parsed = JSON.parse(raw);
+  if (parsed && typeof parsed === 'object' && parsed.__swr === true) {
+    if (maxAgeMs && parsed.ts && Date.now() - parsed.ts > maxAgeMs) {
+      return null;
+    }
+    return parsed.data;
+  }
+  return parsed;
+};
+
+export const getCachedData = (key, maxAgeMs = DEFAULT_LOCAL_TTL_MS) => {
   try {
-    sessionStorage.setItem(`${PREFIX}${key}`, JSON.stringify(data));
+    const sessionRaw = sessionStorage.getItem(`${PREFIX}${key}`);
+    const fromSession = parseCachedValue(sessionRaw, maxAgeMs);
+    if (fromSession !== null) return fromSession;
+  } catch {
+    // Ignore sessionStorage parse errors
+  }
+
+  try {
+    const localRaw = localStorage.getItem(`${PREFIX}${key}`);
+    const fromLocal = parseCachedValue(localRaw, maxAgeMs);
+    if (fromLocal !== null) return fromLocal;
+  } catch {
+    // Ignore localStorage parse errors
+  }
+
+  return null;
+};
+
+export const setCachedData = (key, data) => {
+  const serialized = JSON.stringify({ __swr: true, ts: Date.now(), data });
+  try {
+    sessionStorage.setItem(`${PREFIX}${key}`, serialized);
+  } catch {
+    // Ignore storage quota errors
+  }
+  try {
+    localStorage.setItem(`${PREFIX}${key}`, serialized);
   } catch {
     // Ignore storage quota errors
   }
 };
 
 export const clearCachedData = (key) => {
-  removeSessionKey(key);
+  removeStorageKey(key);
   if (typeof window === 'undefined') return;
 
   try {
@@ -90,9 +125,9 @@ export const subscribeCacheInvalidation = (keys, onInvalidate) => {
   const handleKey = (changedKey, fromRemote = false) => {
     if (!matches(changedKey)) return;
     if (fromRemote) {
-      removeSessionKey(changedKey);
+      removeStorageKey(changedKey);
       keyList.forEach((k) => {
-        if (!k.endsWith('_')) removeSessionKey(k);
+        if (!k.endsWith('_')) removeStorageKey(k);
       });
     }
     onInvalidate(changedKey);

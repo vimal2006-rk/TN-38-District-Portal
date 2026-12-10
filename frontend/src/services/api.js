@@ -4,6 +4,7 @@ const BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api';
 
 const api = axios.create({
   baseURL: BASE_URL,
+  timeout: 25000,
   withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
@@ -31,9 +32,12 @@ api.interceptors.request.use(
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
-    // Let browser set multipart boundary automatically when sending FormData
+    // Let browser set multipart boundary automatically and allow longer timeout for file uploads
     if (config.data instanceof FormData) {
       delete config.headers['Content-Type'];
+      if (config.timeout === 25000) {
+        config.timeout = 120000;
+      }
     }
     return config;
   },
