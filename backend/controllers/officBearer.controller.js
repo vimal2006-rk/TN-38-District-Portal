@@ -2,24 +2,32 @@ const prisma = require('../config/database');
 const { logActivity } = require('../services/activityLog.service');
 const { resolveUploadedFileUrl, deleteStoredMediaByUrl } = require('../middleware/upload.middleware');
 const { getCache, setCache, invalidateCache } = require('../utils/cache');
+const { parsePositiveInt, setPublicCacheHeaders } = require('../utils/controllerHelpers');
 
 const getOfficBearersByDistrict = async (req, res, next) => {
   try {
-    const { districtId } = req.params;
+    const districtId = parsePositiveInt(req.params.districtId);
+    if (!districtId) {
+      return res.status(400).json({ success: false, message: 'Invalid district ID' });
+    }
     const cacheKey = `admin:bearers:district:${districtId}`;
     const cached = getCache(cacheKey);
     if (cached) {
-      res.set('Cache-Control', 'public, max-age=0, must-revalidate');
+      setPublicCacheHeaders(res, 60, 300);
       return res.status(200).json(cached);
     }
 
-    const bearers = await prisma.officBearer.findMany({
-      where: { districtId: parseInt(districtId, 10), isActive: true },
-      orderBy: { sortOrder: 'asc' },
-    });
+    const bearers = await prisma.withQueryTimeout(
+      prisma.officBearer.findMany({
+        where: { districtId, isActive: true },
+        orderBy: { sortOrder: 'asc' },
+      }),
+      10000,
+      'District office bearers query'
+    );
     const payload = { success: true, data: bearers };
-    setCache(cacheKey, payload, 30000);
-    res.set('Cache-Control', 'public, max-age=0, must-revalidate');
+    setCache(cacheKey, payload, 60000);
+    setPublicCacheHeaders(res, 60, 300);
     return res.status(200).json(payload);
   } catch (err) {
     next(err);
@@ -31,7 +39,10 @@ const getAllOfficBearers = async (req, res, next) => {
     const { districtId, search } = req.query;
     const isAdmin = Boolean(req.user && ['SUPER_ADMIN', 'DISTRICT_ADMIN'].includes(req.user.role));
     const where = { isActive: true };
-    if (districtId && districtId !== 'all') where.districtId = parseInt(districtId, 10);
+    if (districtId && districtId !== 'all') {
+      const parsedDistrictId = parsePositiveInt(districtId);
+      if (parsedDistrictId) where.districtId = parsedDistrictId;
+    }
 
     if (search && search.trim()) {
       const q = search.trim();
@@ -48,20 +59,24 @@ const getAllOfficBearers = async (req, res, next) => {
     if (cacheKey) {
       const cached = getCache(cacheKey);
       if (cached) {
-        res.set('Cache-Control', 'public, max-age=0, must-revalidate');
+        setPublicCacheHeaders(res, 60, 300);
         return res.status(200).json(cached);
       }
     }
 
-    const bearers = await prisma.officBearer.findMany({
-      where,
-      include: { district: { select: { id: true, nameEn: true, nameTa: true, slug: true } } },
-      orderBy: [{ district: { nameEn: 'asc' } }, { sortOrder: 'asc' }, { id: 'desc' }],
-    });
+    const bearers = await prisma.withQueryTimeout(
+      prisma.officBearer.findMany({
+        where,
+        include: { district: { select: { id: true, nameEn: true, nameTa: true, slug: true } } },
+        orderBy: [{ district: { nameEn: 'asc' } }, { sortOrder: 'asc' }, { id: 'desc' }],
+      }),
+      12000,
+      'Office bearers list query'
+    );
     const payload = { success: true, data: bearers };
     if (cacheKey) {
-      setCache(cacheKey, payload, 30000);
-      res.set('Cache-Control', 'public, max-age=0, must-revalidate');
+      setCache(cacheKey, payload, 60000);
+      setPublicCacheHeaders(res, 60, 300);
     } else if (isAdmin) {
       res.set('Cache-Control', 'no-store');
     }

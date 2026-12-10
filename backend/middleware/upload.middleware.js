@@ -11,6 +11,9 @@ const { cacheMediaItem, evictCachedMedia } = require('../controllers/media.contr
 let sharp = null;
 try {
   sharp = require('sharp');
+  // Cap Sharp thread & libvips cache footprint for low-memory Render Free Tier (512MB RAM)
+  sharp.concurrency(1);
+  sharp.cache({ memory: 8, files: 0, items: 10 });
 } catch {
   sharp = null;
 }
@@ -19,6 +22,53 @@ const ALLOWED_IMAGE_MIME = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'
 const CONVERTIBLE_WEBP_MIME = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
 const ALLOWED_VIDEO_MIME = ['video/mp4', 'video/webm', 'video/quicktime', 'video/x-msvideo'];
 const MAX_DB_MEDIA_BYTES = 15 * 1024 * 1024; // 15MB safety cap when falling back to PostgreSQL storage
+
+/**
+ * Validates binary magic bytes so spoofed executables cannot bypass MIME header checks.
+ */
+const hasValidMagicBytes = (buffer, mimetype) => {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 12) return false;
+  const mime = String(mimetype || '').toLowerCase();
+
+  if (mime === 'image/jpeg' || mime === 'image/jpg') {
+    return buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  }
+  if (mime === 'image/png') {
+    return (
+      buffer[0] === 0x89 &&
+      buffer[1] === 0x50 &&
+      buffer[2] === 0x4e &&
+      buffer[3] === 0x47 &&
+      buffer[4] === 0x0d &&
+      buffer[5] === 0x0a &&
+      buffer[6] === 0x1a &&
+      buffer[7] === 0x0a
+    );
+  }
+  if (mime === 'image/webp') {
+    return (
+      buffer.toString('ascii', 0, 4) === 'RIFF' &&
+      buffer.toString('ascii', 8, 12) === 'WEBP'
+    );
+  }
+  if (mime === 'image/gif') {
+    const hdr = buffer.toString('ascii', 0, 6);
+    return hdr === 'GIF87a' || hdr === 'GIF89a';
+  }
+  if (mime === 'video/mp4' || mime === 'video/quicktime') {
+    return buffer.toString('ascii', 4, 8) === 'ftyp';
+  }
+  if (mime === 'video/webm') {
+    return buffer[0] === 0x1a && buffer[1] === 0x45 && buffer[2] === 0xdf && buffer[3] === 0xa3;
+  }
+  if (mime === 'video/x-msvideo') {
+    return (
+      buffer.toString('ascii', 0, 4) === 'RIFF' &&
+      buffer.toString('ascii', 8, 12) === 'AVI '
+    );
+  }
+  return false;
+};
 
 const isCloudinaryConfigured = () => {
   const name = process.env.CLOUDINARY_CLOUD_NAME || '';
@@ -38,7 +88,6 @@ if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
 
-// Persistent memoryStorage -> converted to WebP and stored in GCS or Supabase PostgreSQL
 const memoryStorage = multer.memoryStorage();
 
 const cloudinaryImageStorage = new CloudinaryStorage({
@@ -127,65 +176,72 @@ const collectRequestFiles = (req) => {
 const resolveFolderAndMaxDim = (req, file) => {
   const route = `${req.baseUrl || ''}${req.path || ''}`.toLowerCase();
   if (route.includes('administration') || route.includes('office-bearers')) {
-    return { folder: 'office-bearers', maxDim: 800, quality: 85 };
+    return { folder: 'office-bearers', maxDim: 800, quality: 84 };
   }
   if (route.includes('district-admins')) {
-    return { folder: 'district-admins', maxDim: 800, quality: 85 };
+    return { folder: 'district-admins', maxDim: 800, quality: 84 };
   }
   if (route.includes('state-admins')) {
-    return { folder: 'state-admins', maxDim: 800, quality: 85 };
+    return { folder: 'state-admins', maxDim: 800, quality: 84 };
   }
   if (route.includes('news')) {
-    return { folder: 'news', maxDim: 1400, quality: 85 };
+    return { folder: 'news', maxDim: 1400, quality: 82 };
   }
   if (route.includes('events')) {
-    return { folder: 'events', maxDim: 1400, quality: 85 };
+    return { folder: 'events', maxDim: 1400, quality: 82 };
   }
   if (route.includes('gallery')) {
     const isVideo = file.mimetype?.startsWith('video/');
     return {
       folder: isVideo ? 'gallery/videos' : 'gallery/images',
       maxDim: 1600,
-      quality: 85,
+      quality: 82,
     };
   }
   if (route.includes('membership/settings')) {
-    return { folder: 'membership/qr', maxDim: 600, quality: 90 };
+    return { folder: 'membership/qr', maxDim: 600, quality: 88 };
   }
   if (route.includes('membership')) {
-    return { folder: 'membership/applications', maxDim: 1000, quality: 85 };
+    return { folder: 'membership/applications', maxDim: 1000, quality: 84 };
   }
-  return { folder: 'images', maxDim: 1400, quality: 85 };
+  return { folder: 'images', maxDim: 1400, quality: 82 };
 };
 
-const optimizeImageBufferToWebp = async (file, { maxDim = 1400, quality = 85 } = {}) => {
+const createWebpBuffer = async (buffer, { maxDim, quality = 82 } = {}) => {
+  return sharp(buffer, { failOn: 'none' })
+    .rotate()
+    .resize({
+      width: maxDim,
+      height: maxDim,
+      fit: 'inside',
+      withoutEnlargement: true,
+    })
+    .webp({ quality, effort: 4 })
+    .toBuffer();
+};
+
+const optimizeImageBufferToWebp = async (file, { maxDim = 1400, quality = 82, generateThumb = false } = {}) => {
   if (!sharp || !file?.buffer || !CONVERTIBLE_WEBP_MIME.has(file.mimetype)) {
     return file;
   }
 
   try {
-    const pipeline = sharp(file.buffer, { failOn: 'none' }).rotate();
-    const meta = await pipeline.metadata();
+    const meta = await sharp(file.buffer, { failOn: 'none' }).metadata();
     const withinBounds =
       (!meta.width || meta.width <= maxDim) && (!meta.height || meta.height <= maxDim);
+
+    if (generateThumb) {
+      file.thumbBuffer = await createWebpBuffer(file.buffer, { maxDim: 480, quality: 75 });
+    }
 
     // Avoid re-compressing already properly sized WebP images uploaded by admin UI
     if (file.mimetype === 'image/webp' && withinBounds) {
       return file;
     }
 
-    const webpBuffer = await sharp(file.buffer, { failOn: 'none' })
-      .rotate()
-      .resize({
-        width: maxDim,
-        height: maxDim,
-        fit: 'inside',
-        withoutEnlargement: true,
-      })
-      .webp({ quality })
-      .toBuffer();
-
+    const webpBuffer = await createWebpBuffer(file.buffer, { maxDim, quality });
     const baseName = (file.originalname || 'image').replace(/\.[^/.]+$/, '') || 'image';
+    file.originalSize = file.size;
     file.buffer = webpBuffer;
     file.size = webpBuffer.length;
     file.mimetype = 'image/webp';
@@ -209,19 +265,36 @@ const sanitizeObjectName = (filename, fallbackExt = '') => {
 const persistMemoryFile = async (req, file, { convertToWebp = true } = {}) => {
   if (!file || !file.buffer || file.savedMediaId || file.gcsUrl) return;
 
-  const { folder, maxDim, quality } = resolveFolderAndMaxDim(req, file);
-  if (convertToWebp) {
-    await optimizeImageBufferToWebp(file, { maxDim, quality });
+  if (!hasValidMagicBytes(file.buffer, file.mimetype)) {
+    file.buffer = null;
+    const err = new Error(`Invalid or corrupted file signature for ${file.originalname || 'upload'}.`);
+    err.statusCode = 400;
+    throw err;
   }
 
-  if (isGcsConfigured()) {
+  const { folder, maxDim, quality } = resolveFolderAndMaxDim(req, file);
+  const gcsEnabled = isGcsConfigured();
+
+  if (convertToWebp) {
+    await optimizeImageBufferToWebp(file, { maxDim, quality, generateThumb: gcsEnabled });
+  }
+
+  if (gcsEnabled) {
     const ext = file.mimetype === 'image/webp' ? '.webp' : '';
-    const objectPath = `${folder}/${sanitizeObjectName(file.originalname, ext)}`;
+    const objectName = sanitizeObjectName(file.originalname, ext);
     file.gcsUrl = await uploadBufferToGcs({
       buffer: file.buffer,
-      objectPath,
+      objectPath: `${folder}/${objectName}`,
       mimeType: file.mimetype || 'application/octet-stream',
     });
+    if (file.thumbBuffer) {
+      file.thumbUrl = await uploadBufferToGcs({
+        buffer: file.thumbBuffer,
+        objectPath: `${folder}/thumbs/${objectName}`,
+        mimeType: 'image/webp',
+      });
+      file.thumbBuffer = null;
+    }
     file.buffer = null;
     return;
   }
@@ -244,20 +317,27 @@ const persistMemoryFile = async (req, file, { convertToWebp = true } = {}) => {
 };
 
 /**
- * Wraps multer middleware to automatically optimize images to WebP and store them in
- * Google Cloud Storage (when configured) or persistent PostgreSQL media storage.
+ * Wraps multer middleware to validate binary magic bytes, convert images to WebP,
+ * and store sequentially to prevent memory spikes on low-RAM Render instances.
  */
 const withPersistentUpload = (multerMiddleware, { convertToWebp = true } = {}) => (req, res, next) => {
   multerMiddleware(req, res, async (err) => {
     if (err) return next(err);
     if (useCloudinaryFallback) return next();
+    const files = collectRequestFiles(req);
     try {
-      const files = collectRequestFiles(req);
-      if (files.length > 0) {
-        await Promise.all(files.map((file) => persistMemoryFile(req, file, { convertToWebp })));
+      for (const file of files) {
+        await persistMemoryFile(req, file, { convertToWebp });
       }
       return next();
     } catch (persistErr) {
+      // Ensure buffers are released on error
+      for (const file of files) {
+        if (file) {
+          file.buffer = null;
+          file.thumbBuffer = null;
+        }
+      }
       return next(persistErr);
     }
   });
@@ -313,6 +393,8 @@ module.exports = {
   uploadMembershipFiles,
   resolveUploadedFileUrl,
   deleteStoredMediaByUrl,
+  hasValidMagicBytes,
+  optimizeImageBufferToWebp,
   isCloudinaryConfigured,
   isGcsConfigured,
 };

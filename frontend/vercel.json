@@ -10,6 +10,15 @@
       ]
     },
     {
+      "source": "/media/thumb/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, s-maxage=31536000, immutable"
+        }
+      ]
+    },
+    {
       "source": "/media/(.*)",
       "headers": [
         {
@@ -38,6 +47,10 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/media/thumb/:id",
+      "destination": "https://tn38-backend.onrender.com/api/media/thumb/:id"
+    },
     {
       "source": "/media/:id",
       "destination": "https://tn38-backend.onrender.com/api/media/:id"

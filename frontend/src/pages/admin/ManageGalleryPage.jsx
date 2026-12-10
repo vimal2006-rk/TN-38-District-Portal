@@ -288,11 +288,13 @@ export default function ManageGalleryPage() {
             >
               <div className="relative h-44 bg-gray-100">
                 {item.mediaType === 'VIDEO' ? (
-                  <video src={item.mediaUrl} controls className="w-full h-full object-cover" />
+                  <video src={optimizeImageUrl(item.mediaUrl, { width: null })} preload="metadata" controls className="w-full h-full object-cover" />
                 ) : (
                   <img
-                    src={optimizeImageUrl(item.mediaUrl, { width: 500 })}
+                    src={optimizeImageUrl(item.mediaUrl, { width: 480 })}
                     alt={item.titleEn || 'Gallery item'}
+                    width={480}
+                    height={260}
                     loading="lazy"
                     decoding="async"
                     className="w-full h-full object-cover"

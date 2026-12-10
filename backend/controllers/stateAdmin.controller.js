@@ -1,22 +1,27 @@
 const prisma = require('../config/database');
 const { getCache, setCache, invalidateCache } = require('../utils/cache');
 const { resolveUploadedFileUrl } = require('../middleware/upload.middleware');
+const { setPublicCacheHeaders } = require('../utils/controllerHelpers');
 
 const getAllStateAdmins = async (req, res, next) => {
   try {
     const cached = getCache('stateAdmins:all');
     if (cached) {
-      res.set('Cache-Control', 'public, max-age=0, must-revalidate');
+      setPublicCacheHeaders(res, 60, 300);
       return res.status(200).json(cached);
     }
 
-    const admins = await prisma.stateAdministrator.findMany({
-      where: { isActive: true },
-      orderBy: { sortOrder: 'asc' },
-    });
+    const admins = await prisma.withQueryTimeout(
+      prisma.stateAdministrator.findMany({
+        where: { isActive: true },
+        orderBy: { sortOrder: 'asc' },
+      }),
+      10000,
+      'State admins query'
+    );
     const payload = { success: true, data: admins };
-    setCache('stateAdmins:all', payload, 30000);
-    res.set('Cache-Control', 'public, max-age=0, must-revalidate');
+    setCache('stateAdmins:all', payload, 60000);
+    setPublicCacheHeaders(res, 60, 300);
     return res.status(200).json(payload);
   } catch (err) {
     next(err);

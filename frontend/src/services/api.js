@@ -121,7 +121,7 @@ api.interceptors.response.use(
   }
 );
 
-// Coalesce identical concurrent GET requests (prevents duplicate network calls on StrictMode & rapid nav)
+// Coalesce identical concurrent GET requests and apply safe exponential backoff ONLY for idempotent GETs
 const inflightGets = new Map();
 const rawGet = api.get.bind(api);
 
@@ -133,15 +133,63 @@ const buildGetKey = (url, config) => {
   return `${url}?${JSON.stringify(entries)}`;
 };
 
+export const isCanceledError = (err) =>
+  axios.isCancel(err) || err?.code === 'ERR_CANCELED' || err?.name === 'CanceledError';
+
+const isRetryableGetError = (err) => {
+  if (isCanceledError(err)) return false;
+  if (!err.response || err.code === 'ECONNABORTED' || err.code === 'ERR_NETWORK') return true;
+  return [502, 503, 504].includes(err.response.status);
+};
+
+const sleepWithSignal = (ms, signal) =>
+  new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      const cancelErr = new Error('canceled');
+      cancelErr.code = 'ERR_CANCELED';
+      reject(cancelErr);
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      const cancelErr = new Error('canceled');
+      cancelErr.code = 'ERR_CANCELED';
+      reject(cancelErr);
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+
+const getWithBackoff = async (url, config = {}) => {
+  const maxRetries = typeof config.retries === 'number' ? config.retries : 1;
+  let attempt = 0;
+
+  while (true) {
+    try {
+      return await rawGet(url, config);
+    } catch (err) {
+      if (attempt >= maxRetries || !isRetryableGetError(err) || config.signal?.aborted) {
+        throw err;
+      }
+      const backoffMs = Math.min(4000, 700 * Math.pow(2, attempt));
+      attempt += 1;
+      await sleepWithSignal(backoffMs, config.signal);
+    }
+  }
+};
+
 api.get = (url, config) => {
   if (config?.skipDedupe || config?.signal || (config?.responseType && config.responseType !== 'json')) {
-    return rawGet(url, config);
+    return getWithBackoff(url, config);
   }
   const key = buildGetKey(url, config);
   const existing = inflightGets.get(key);
   if (existing) return existing;
 
-  const promise = rawGet(url, config).finally(() => {
+  const promise = getWithBackoff(url, config).finally(() => {
     inflightGets.delete(key);
   });
   inflightGets.set(key, promise);

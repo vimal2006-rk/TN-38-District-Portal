@@ -93,6 +93,8 @@ model District {
   gallery                Gallery[]
   users                  User[]
   membershipApplications MembershipApplication[]
+
+  @@index([isActive, nameEn])
 }
 
 // ─────────────────────────────────────────────
@@ -273,6 +275,7 @@ model DistrictAdministrator {
   district District @relation(fields: [districtId], references: [id])
 
   @@index([districtId, isActive])
+  @@index([isActive, districtId, sortOrder])
 }
 
 // ─────────────────────────────────────────────
@@ -296,6 +299,7 @@ model OfficBearer {
   district District @relation(fields: [districtId], references: [id])
 
   @@index([districtId, isActive])
+  @@index([isActive, districtId, sortOrder])
 }
 
 // ─────────────────────────────────────────────
@@ -335,6 +339,7 @@ model WhatsappGroup {
   district District @relation(fields: [districtId], references: [id])
 
   @@index([districtId, isActive])
+  @@index([isActive])
 }
 
 // ─────────────────────────────────────────────
@@ -382,6 +387,7 @@ model News {
   district District? @relation(fields: [districtId], references: [id])
 
   @@index([isPublished, publishedAt])
+  @@index([isPublished, publishedAt, createdAt])
 }
 
 // ─────────────────────────────────────────────
@@ -407,6 +413,8 @@ model Gallery {
   district District? @relation(fields: [districtId], references: [id])
 
   @@index([isPublished, createdAt])
+  @@index([isPublished, category, createdAt])
+  @@index([isPublished, mediaType, createdAt])
 }
 
 // ─────────────────────────────────────────────
@@ -447,5 +455,6 @@ model UploadedMedia {
   data      Bytes
   createdAt DateTime @default(now())
 
+  @@index([createdAt])
   @@map("uploaded_media")
 }

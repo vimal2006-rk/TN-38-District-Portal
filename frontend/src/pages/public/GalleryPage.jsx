@@ -1,13 +1,14 @@
 import { useState, useEffect, useMemo, useCallback, useRef, memo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Image as ImageIcon, Camera, Video, Play, RefreshCw, AlertCircle, Loader2, X } from 'lucide-react';
-import api from '../../services/api';
+import { Image as ImageIcon, Camera, Video, Play, RefreshCw, Loader2, X } from 'lucide-react';
+import api, { isCanceledError } from '../../services/api';
 import { getCachedData, setCachedData } from '../../utils/clientCache';
-import { optimizeImageUrl } from '../../utils/imageOptimizer';
+import { optimizeImageUrl, buildResponsiveImageProps } from '../../utils/imageOptimizer';
 import { useAutoRefresh } from '../../hooks/useAutoRefresh';
 import SafeImage from '../../components/common/SafeImage';
+import { SlowServerBanner, RetryErrorCard } from '../../components/common/ResourceStatus';
 
-const PAGE_SIZE = 24;
+const PAGE_SIZE = 16;
 
 const normalizeCachedGallery = (cached) => {
   if (!cached) return { items: [], categories: [], total: 0 };
@@ -21,10 +22,17 @@ const normalizeCachedGallery = (cached) => {
   };
 };
 
-const GalleryCard = memo(function GalleryCard({ item, isTa, onSelect }) {
-  const mediaSrc = optimizeImageUrl(item.mediaUrl, {
-    width: item.mediaType === 'VIDEO' ? null : 600,
-  });
+const GalleryCard = memo(function GalleryCard({ item, isTa, priority = false, onSelect }) {
+  const responsiveImg = useMemo(
+    () =>
+      item.mediaType === 'VIDEO'
+        ? null
+        : buildResponsiveImageProps(item.mediaUrl, {
+            width: 480,
+            sizes: '(max-width: 640px) 48vw, (max-width: 1024px) 32vw, 24vw',
+          }),
+    [item.mediaUrl, item.mediaType]
+  );
 
   return (
     <div
@@ -44,11 +52,16 @@ const GalleryCard = memo(function GalleryCard({ item, isTa, onSelect }) {
               <Video size={14} />
             </span>
           </div>
-        ) : mediaSrc ? (
+        ) : responsiveImg?.src ? (
           <SafeImage
-            src={mediaSrc}
+            src={responsiveImg.src}
+            srcSet={responsiveImg.srcSet}
+            sizes={responsiveImg.sizes}
             alt={isTa ? item.titleTa || item.titleEn : item.titleEn || 'Gallery'}
-            loading="lazy"
+            width={400}
+            height={300}
+            loading={priority ? 'eager' : 'lazy'}
+            fetchPriority={priority ? 'high' : 'auto'}
             decoding="async"
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
             fallback={<ImageIcon size={36} className="text-orange-400" />}
@@ -86,6 +99,7 @@ export default function GalleryPage() {
   const [selectedItem, setSelectedItem] = useState(null);
 
   const mountedRef = useRef(true);
+  const abortRef = useRef(null);
   const activeCategoryRef = useRef(activeCategory);
   activeCategoryRef.current = activeCategory;
   const itemsCountRef = useRef(items.length);
@@ -97,6 +111,7 @@ export default function GalleryPage() {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      abortRef.current?.abort();
     };
   }, []);
 
@@ -111,12 +126,16 @@ export default function GalleryPage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [selectedItem, closeModal]);
 
-  const fetchGallery = useCallback(async ({ targetPage = 1, category = activeCategoryRef.current, append = false, attempt = 0 } = {}) => {
+  const fetchGallery = useCallback(async ({ targetPage = 1, category = activeCategoryRef.current, append = false } = {}) => {
     if (!mountedRef.current) return;
+
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
 
     if (append) {
       setLoadingMore(true);
-    } else if (attempt === 0) {
+    } else {
       setError(null);
       if (itemsCountRef.current === 0 || category !== 'ALL') {
         setLoading(true);
@@ -124,10 +143,10 @@ export default function GalleryPage() {
     }
 
     let slowTimer = null;
-    if (!append && attempt === 0) {
+    if (!append) {
       setSlowLoad(false);
       slowTimer = setTimeout(() => {
-        if (mountedRef.current) setSlowLoad(true);
+        if (mountedRef.current && !controller.signal.aborted) setSlowLoad(true);
       }, 3500);
     }
 
@@ -137,11 +156,15 @@ export default function GalleryPage() {
 
       const res = await api.get('/gallery', {
         params,
+        signal: controller.signal,
         skipDedupe: true,
         timeout: 25000,
+        retries: 1,
       });
 
-      if (!mountedRef.current || activeCategoryRef.current !== category) return;
+      if (!mountedRef.current || controller.signal.aborted || activeCategoryRef.current !== category) {
+        return;
+      }
 
       const nextData = Array.isArray(res.data?.data) ? res.data.data : [];
       const nextCategories = Array.isArray(res.data?.categories) ? res.data.categories : [];
@@ -167,12 +190,13 @@ export default function GalleryPage() {
         });
       }
     } catch (err) {
-      if (!mountedRef.current || activeCategoryRef.current !== category) return;
-
-      const isTransient = !err.response || err.code === 'ECONNABORTED';
-      if (isTransient && attempt < 1) {
-        await new Promise((r) => setTimeout(r, 600));
-        return fetchGallery({ targetPage, category, append, attempt: attempt + 1 });
+      if (
+        isCanceledError(err) ||
+        !mountedRef.current ||
+        controller.signal.aborted ||
+        activeCategoryRef.current !== category
+      ) {
+        return;
       }
 
       setError(
@@ -183,7 +207,7 @@ export default function GalleryPage() {
       );
     } finally {
       if (slowTimer) clearTimeout(slowTimer);
-      if (attempt === 0 && mountedRef.current) {
+      if (mountedRef.current && !controller.signal.aborted) {
         setLoading(false);
         setLoadingMore(false);
         setSlowLoad(false);
@@ -269,14 +293,14 @@ export default function GalleryPage() {
       {loading ? (
         <div className="space-y-6">
           {slowLoad && (
-            <div className="flex items-center justify-center gap-2.5 px-4 py-3 rounded-2xl bg-orange-50 border border-orange-200 text-orange-800 text-xs sm:text-sm font-medium">
-              <Loader2 size={16} className="animate-spin flex-shrink-0" />
-              <span>
-                {isTa
-                  ? 'சேவையகம் தொடங்குகிறது, தயவுசெய்து சிறிது நேரம் காத்திருக்கவும்...'
-                  : 'Waking up the server and loading gallery photos... Please wait a moment.'}
-              </span>
-            </div>
+            <SlowServerBanner
+              isTa={isTa}
+              message={
+                isTa
+                  ? 'சேவையகம் தொடங்குகிறது, படங்கள் ஏற்றப்படுகின்றன...'
+                  : 'Waking up the server and loading gallery photos... Please wait a moment.'
+              }
+            />
           )}
           <div className="grid grid-cols-2 md:grid-cols-3 laptop:grid-cols-4 gap-3 sm:gap-6">
             {[1, 2, 3, 4].map((n) => (
@@ -285,24 +309,12 @@ export default function GalleryPage() {
           </div>
         </div>
       ) : error && items.length === 0 ? (
-        <div className="text-center py-14 px-6 bg-white rounded-3xl border border-red-100 shadow-sm space-y-4 max-w-lg mx-auto">
-          <div className="inline-flex p-3 rounded-full bg-red-50 text-red-600">
-            <AlertCircle size={28} />
-          </div>
-          <div className="space-y-1">
-            <h2 className="text-base font-bold text-gray-900">
-              {isTa ? 'படங்களை ஏற்ற முடியவில்லை' : 'Gallery Could Not Load'}
-            </h2>
-            <p className="text-sm text-gray-500">{error}</p>
-          </div>
-          <button
-            onClick={() => fetchGallery({ targetPage: 1, category: activeCategory, append: false })}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs sm:text-sm font-semibold transition shadow-sm"
-          >
-            <RefreshCw size={15} />
-            <span>{isTa ? 'மீண்டும் முயற்சிக்கவும்' : 'Retry Now'}</span>
-          </button>
-        </div>
+        <RetryErrorCard
+          isTa={isTa}
+          title={isTa ? 'படங்களை ஏற்ற முடியவில்லை' : 'Gallery Could Not Load'}
+          error={error}
+          onRetry={() => fetchGallery({ targetPage: 1, category: activeCategory, append: false })}
+        />
       ) : items.length === 0 ? (
         <div className="text-center py-16 bg-white rounded-3xl border border-gray-100 text-gray-500 text-sm">
           {isTa ? 'தற்போது படங்கள் எதுவும் இல்லை.' : 'No published gallery media yet.'}
@@ -323,8 +335,14 @@ export default function GalleryPage() {
           )}
 
           <div className="grid grid-cols-2 md:grid-cols-3 laptop:grid-cols-4 gap-3 sm:gap-6">
-            {items.map((item) => (
-              <GalleryCard key={item.id} item={item} isTa={isTa} onSelect={setSelectedItem} />
+            {items.map((item, idx) => (
+              <GalleryCard
+                key={item.id}
+                item={item}
+                isTa={isTa}
+                priority={idx < 4}
+                onSelect={setSelectedItem}
+              />
             ))}
           </div>
 
@@ -349,7 +367,7 @@ export default function GalleryPage() {
         </div>
       )}
 
-      {/* Lightbox Modal */}
+      {/* Lightbox Modal (loads full resolution only on demand) */}
       {selectedItem && (
         <div
           className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"

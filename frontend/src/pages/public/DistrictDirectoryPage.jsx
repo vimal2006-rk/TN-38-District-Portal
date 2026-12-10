@@ -1,11 +1,11 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Search, MapPin } from 'lucide-react';
 import DistrictCard from '../../components/DistrictCard/DistrictCard';
 import { TN_DISTRICTS, findLocalDistrict } from '../../utils/districtsData';
 import { getCachedData, setCachedData } from '../../utils/clientCache';
 import { useAutoRefresh } from '../../hooks/useAutoRefresh';
-import api from '../../services/api';
+import api, { isCanceledError } from '../../services/api';
 
 const mergeWithLocal = (apiDistricts) =>
   apiDistricts.map((d) => {
@@ -27,17 +27,22 @@ export default function DistrictDirectoryPage() {
   }, []);
   const [districts, setDistricts] = useState(initialDistricts);
   const [search, setSearch] = useState('');
+  const abortRef = useRef(null);
 
   const fetchDistricts = useCallback((isActive = () => true) => {
-    api.get('/districts', { skipDedupe: true })
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    api.get('/districts', { signal: controller.signal, skipDedupe: true })
       .then((res) => {
-        if (!isActive()) return;
+        if (!isActive() || controller.signal.aborted) return;
         if (res.data?.data?.length > 0) {
           setCachedData('districts', res.data.data);
           setDistricts(mergeWithLocal(res.data.data));
         }
       })
-      .catch(() => {
+      .catch((err) => {
+        if (isCanceledError(err) || controller.signal.aborted) return;
         if (isActive() && !getCachedData('districts')) setDistricts(TN_DISTRICTS);
       });
   }, []);
@@ -47,6 +52,7 @@ export default function DistrictDirectoryPage() {
     fetchDistricts(() => active);
     return () => {
       active = false;
+      abortRef.current?.abort();
     };
   }, [fetchDistricts]);
 

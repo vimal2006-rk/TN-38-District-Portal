@@ -1,6 +1,7 @@
 import React, { Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
+import ErrorBoundary from './components/common/ErrorBoundary';
 
 // ─── Layouts (eager — always needed, should NOT be lazy) ──────────────────────
 import PublicLayout from './layouts/PublicLayout';
@@ -59,9 +60,10 @@ function ProtectedRoute({ children }) {
 // ─── App ──────────────────────────────────────────────────────────────────────
 export default function App() {
   return (
-    <AuthProvider>
-      <Suspense fallback={<PageLoader />}>
-        <Routes>
+    <ErrorBoundary>
+      <AuthProvider>
+        <Suspense fallback={<PageLoader />}>
+          <Routes>
           {/* Public Routes */}
           <Route element={<PublicLayout />}>
             <Route path="/"                      element={<HomePage />} />
@@ -111,7 +113,8 @@ export default function App() {
           {/* Fallback */}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
-      </Suspense>
-    </AuthProvider>
+        </Suspense>
+      </AuthProvider>
+    </ErrorBoundary>
   );
 }

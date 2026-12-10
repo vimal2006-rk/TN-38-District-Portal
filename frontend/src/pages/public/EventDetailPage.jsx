@@ -1,57 +1,42 @@
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Calendar, MapPin, Clock } from 'lucide-react';
-import api from '../../services/api';
-import { getCachedData, setCachedData } from '../../utils/clientCache';
-import { useAutoRefresh } from '../../hooks/useAutoRefresh';
 import { optimizeImageUrl } from '../../utils/imageOptimizer';
+import { usePublicResource } from '../../hooks/usePublicResource';
 import SafeImage from '../../components/common/SafeImage';
+import { SlowServerBanner, RetryErrorCard } from '../../components/common/ResourceStatus';
 
 export default function EventDetailPage() {
   const { id } = useParams();
   const { i18n } = useTranslation();
   const isTa = i18n.language === 'ta';
-  const cached = useMemo(() => getCachedData(`event_${id}`), [id]);
-  const [event, setEvent] = useState(cached);
-  const [loading, setLoading] = useState(!cached);
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  const fetchEvent = useCallback(() => {
-    api
-      .get(`/events/${id}`)
-      .then((res) => {
-        if (!mountedRef.current) return;
-        const data = res.data?.data || null;
-        setEvent(data);
-        if (data) setCachedData(`event_${id}`, data);
-      })
-      .catch(() => {
-        if (mountedRef.current && !getCachedData(`event_${id}`)) setEvent(null);
-      })
-      .finally(() => {
-        if (mountedRef.current) setLoading(false);
-      });
-  }, [id]);
-
-  useEffect(() => {
-    if (!cached) setLoading(true);
-    fetchEvent();
-  }, [cached, fetchEvent]);
-
-  useAutoRefresh([`event_${id}`, 'events'], fetchEvent);
+  const {
+    data: event,
+    loading,
+    slowLoad,
+    error,
+    retry,
+  } = usePublicResource({
+    endpoint: `/events/${id}`,
+    cacheKey: `event_${id}`,
+    refreshKeys: [`event_${id}`, 'events'],
+    fallbackValue: null,
+    isTa,
+  });
 
   if (loading) {
     return (
-      <div className="max-w-4xl mx-auto px-4 py-16 text-center text-sm text-gray-400">
-        {isTa ? 'ஏற்றுகிறது...' : 'Loading event details...'}
+      <div className="max-w-4xl mx-auto px-4 py-16 space-y-4 text-center text-sm text-gray-400">
+        {slowLoad && <SlowServerBanner isTa={isTa} />}
+        <p>{isTa ? 'ஏற்றுகிறது...' : 'Loading event details...'}</p>
+      </div>
+    );
+  }
+
+  if (error && !event) {
+    return (
+      <div className="max-w-4xl mx-auto px-4 py-16">
+        <RetryErrorCard isTa={isTa} error={error} onRetry={retry} />
       </div>
     );
   }

@@ -5,7 +5,8 @@ require('dotenv').config();
 
 const login = async (req, res, next) => {
   try {
-    const { email, password } = req.body;
+    const email = String(req.body.email || '').trim().toLowerCase();
+    const { password } = req.body;
 
     const user = await prisma.user.findUnique({
       where: { email },
@@ -29,7 +30,7 @@ const login = async (req, res, next) => {
     };
 
     const token = jwt.sign(payload, process.env.JWT_SECRET, {
-      expiresIn: process.env.JWT_EXPIRES_IN || '7d',
+      expiresIn: process.env.JWT_EXPIRES_IN || '1h',
     });
 
     return res.status(200).json({

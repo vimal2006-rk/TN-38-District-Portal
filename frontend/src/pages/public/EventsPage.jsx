@@ -1,21 +1,29 @@
-import { useState, useEffect, useMemo, useCallback, memo } from 'react';
+import { useState, useMemo, memo } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Calendar, MapPin, ArrowRight } from 'lucide-react';
-import api from '../../services/api';
-import { getCachedData, setCachedData } from '../../utils/clientCache';
-import { optimizeImageUrl } from '../../utils/imageOptimizer';
-import { useAutoRefresh } from '../../hooks/useAutoRefresh';
+import { buildResponsiveImageProps } from '../../utils/imageOptimizer';
+import { usePublicResource } from '../../hooks/usePublicResource';
 import SafeImage from '../../components/common/SafeImage';
+import { SlowServerBanner, RetryErrorCard } from '../../components/common/ResourceStatus';
 
-const EventCard = memo(function EventCard({ event, isTa }) {
+const EventCard = memo(function EventCard({ event, isTa, priority = false }) {
+  const imgProps = buildResponsiveImageProps(event.imageUrl, {
+    width: 640,
+    sizes: '(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw',
+  });
+
   return (
     <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden flex flex-col justify-between">
       {event.imageUrl && (
         <SafeImage
-          src={optimizeImageUrl(event.imageUrl, { width: 640 })}
+          src={imgProps.src}
+          srcSet={imgProps.srcSet}
+          sizes={imgProps.sizes}
           alt={isTa ? event.titleTa : event.titleEn}
-          loading="lazy"
+          width={640}
+          height={240}
+          loading={priority ? 'eager' : 'lazy'}
           decoding="async"
           className="h-44 w-full object-cover"
           fallback={null}
@@ -67,37 +75,19 @@ const EventCard = memo(function EventCard({ event, isTa }) {
 export default function EventsPage() {
   const { t, i18n } = useTranslation();
   const isTa = i18n.language === 'ta';
-  const initialCached = getCachedData('events');
-  const [events, setEvents] = useState(initialCached || []);
-  const [loading, setLoading] = useState(!initialCached);
   const [filter, setFilter] = useState('ALL');
-
-  const fetchEvents = useCallback((isActive = () => true) => {
-    api
-      .get('/events', { skipDedupe: true })
-      .then((res) => {
-        if (!isActive()) return;
-        const data = res.data?.data || [];
-        setEvents(data);
-        setCachedData('events', data);
-      })
-      .catch(() => {
-        if (isActive() && !getCachedData('events')) setEvents([]);
-      })
-      .finally(() => {
-        if (isActive()) setLoading(false);
-      });
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    fetchEvents(() => active);
-    return () => {
-      active = false;
-    };
-  }, [fetchEvents]);
-
-  useAutoRefresh('events', fetchEvents);
+  const {
+    data: events,
+    loading,
+    slowLoad,
+    error,
+    retry,
+  } = usePublicResource({
+    endpoint: '/events',
+    cacheKey: 'events',
+    fallbackValue: [],
+    isTa,
+  });
 
   const tabs = useMemo(
     () => [
@@ -146,19 +136,29 @@ export default function EventsPage() {
       </div>
 
       {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 laptop:grid-cols-3 gap-5 sm:gap-6">
-          {[1, 2, 3].map((n) => (
-            <div key={n} className="bg-white rounded-2xl border border-gray-100 h-72 animate-pulse" />
-          ))}
+        <div className="space-y-6">
+          {slowLoad && <SlowServerBanner isTa={isTa} />}
+          <div className="grid grid-cols-1 md:grid-cols-2 laptop:grid-cols-3 gap-5 sm:gap-6">
+            {[1, 2, 3].map((n) => (
+              <div key={n} className="bg-white rounded-2xl border border-gray-100 h-72 animate-pulse" />
+            ))}
+          </div>
         </div>
+      ) : error && events.length === 0 ? (
+        <RetryErrorCard
+          isTa={isTa}
+          title={isTa ? 'நிகழ்வுகளை ஏற்ற முடியவில்லை' : 'Could Not Load Events'}
+          error={error}
+          onRetry={retry}
+        />
       ) : filtered.length === 0 ? (
         <div className="text-center py-16 bg-white rounded-3xl border border-gray-100 text-gray-500 text-sm">
           {isTa ? 'நிகழ்ச்சிகள் எதுவும் இல்லை.' : 'No events found in this category.'}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 laptop:grid-cols-3 gap-5 sm:gap-6">
-          {filtered.map((event) => (
-            <EventCard key={event.id} event={event} isTa={isTa} />
+          {filtered.map((event, idx) => (
+            <EventCard key={event.id} event={event} isTa={isTa} priority={idx < 3} />
           ))}
         </div>
       )}

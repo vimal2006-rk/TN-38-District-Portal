@@ -103,6 +103,8 @@ const HeroCarousel = memo(function HeroCarousel({ extraClass = '' }) {
               <img
                 src={slide.image}
                 alt={slide.alt}
+                width={460}
+                height={470}
                 className="h-full w-full object-contain filter drop-shadow-md select-none rounded-lg sm:rounded-xl"
                 loading={idx === 0 ? 'eager' : 'lazy'}
                 fetchPriority={idx === 0 ? 'high' : 'low'}

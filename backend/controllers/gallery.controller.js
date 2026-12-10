@@ -7,6 +7,7 @@ const {
 } = require('../middleware/upload.middleware');
 const { logActivity } = require('../services/activityLog.service');
 const { getCache, setCache, invalidateCache } = require('../utils/cache');
+const { parsePositiveInt, parsePagination, setPublicCacheHeaders } = require('../utils/controllerHelpers');
 
 const getAllGallery = async (req, res, next) => {
   try {
@@ -39,9 +40,7 @@ const getAllGallery = async (req, res, next) => {
       ];
     }
 
-    const usePagination = page !== undefined || limit !== undefined;
-    const pageNum = Math.max(1, parseInt(page || '1', 10));
-    const pageSize = Math.min(50, Math.max(1, parseInt(limit || '16', 10)));
+    const { usePagination, pageNum, pageSize } = parsePagination(req.query, 16, 50);
     const normalizedCategory = category && category !== 'ALL' ? category : 'ALL';
     const normalizedMediaType = mediaType === 'IMAGE' || mediaType === 'VIDEO' ? mediaType : 'ALL';
 
@@ -51,44 +50,51 @@ const getAllGallery = async (req, res, next) => {
     if (cacheKey) {
       const cached = getCache(cacheKey);
       if (cached) {
-        res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+        setPublicCacheHeaders(res, 60, 300);
         return res.status(200).json(cached);
       }
     }
 
     const categoriesWhere = { isPublished: true };
-    if (districtId) categoriesWhere.districtId = parseInt(districtId, 10);
+    if (districtId) {
+      const parsedDistrictId = parsePositiveInt(districtId);
+      if (parsedDistrictId) categoriesWhere.districtId = parsedDistrictId;
+    }
 
-    const [gallery, total, categoryRows] = await Promise.all([
-      prisma.gallery.findMany({
-        where,
-        orderBy: { createdAt: 'desc' },
-        select: {
-          id: true,
-          districtId: true,
-          titleEn: true,
-          titleTa: true,
-          description: true,
-          category: true,
-          album: true,
-          mediaUrl: true,
-          mediaType: true,
-          caption: true,
-          isPublished: true,
-          createdAt: true,
-          district: { select: { id: true, nameEn: true, nameTa: true } },
-        },
-        ...(usePagination ? { skip: (pageNum - 1) * pageSize, take: pageSize } : {}),
-      }),
-      prisma.gallery.count({ where }),
-      !isAdmin
-        ? prisma.gallery.findMany({
-            where: categoriesWhere,
-            distinct: ['category'],
-            select: { category: true },
-          })
-        : Promise.resolve(null),
-    ]);
+    const [gallery, total, categoryRows] = await prisma.withQueryTimeout(
+      Promise.all([
+        prisma.gallery.findMany({
+          where,
+          orderBy: { createdAt: 'desc' },
+          select: {
+            id: true,
+            districtId: true,
+            titleEn: true,
+            titleTa: true,
+            description: true,
+            category: true,
+            album: true,
+            mediaUrl: true,
+            mediaType: true,
+            caption: true,
+            isPublished: true,
+            createdAt: true,
+            district: { select: { id: true, nameEn: true, nameTa: true } },
+          },
+          ...(usePagination ? { skip: (pageNum - 1) * pageSize, take: pageSize } : {}),
+        }),
+        prisma.gallery.count({ where }),
+        !isAdmin
+          ? prisma.gallery.findMany({
+              where: categoriesWhere,
+              distinct: ['category'],
+              select: { category: true },
+            })
+          : Promise.resolve(null),
+      ]),
+      15000,
+      'Gallery list query'
+    );
 
     const categories = categoryRows
       ? Array.from(new Set(categoryRows.map((c) => c.category || 'General'))).sort()
@@ -108,7 +114,7 @@ const getAllGallery = async (req, res, next) => {
 
     if (cacheKey) {
       setCache(cacheKey, payload, 120000);
-      res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+      setPublicCacheHeaders(res, 60, 300);
     } else if (isAdmin) {
       res.set('Cache-Control', 'no-store');
     }

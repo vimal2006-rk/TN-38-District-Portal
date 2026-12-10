@@ -1,26 +1,47 @@
 const prisma = require('../config/database');
 
-// Bounded in-memory binary cache (max ~24MB across items <= 2MB each) for sub-5ms warm reads
+let sharp = null;
+try {
+  sharp = require('sharp');
+  sharp.concurrency(1);
+  sharp.cache({ memory: 8, files: 0, items: 10 });
+} catch {
+  sharp = null;
+}
+
+// Bounded in-memory binary cache (max ~24MB across items <= 2MB each) for fast warm reads
 const MAX_CACHE_BYTES = 24 * 1024 * 1024;
 const MAX_ITEM_BYTES = 2 * 1024 * 1024;
+const ALLOWED_WIDTHS = new Set([320, 480, 640, 800, 1200]);
 const mediaCache = new Map();
 let currentCacheBytes = 0;
 
-const getCachedMedia = (id) => {
-  const entry = mediaCache.get(id);
+const normalizeRequestedWidth = (rawW) => {
+  if (!rawW) return null;
+  const parsed = parseInt(rawW, 10);
+  if (Number.isNaN(parsed) || parsed <= 0) return null;
+  if (ALLOWED_WIDTHS.has(parsed)) return parsed;
+  if (parsed <= 360) return 320;
+  if (parsed <= 540) return 480;
+  if (parsed <= 720) return 640;
+  if (parsed <= 1000) return 800;
+  return 1200;
+};
+
+const getCachedMedia = (key) => {
+  const entry = mediaCache.get(key);
   if (!entry) return null;
-  // Refresh LRU order
-  mediaCache.delete(id);
-  mediaCache.set(id, entry);
+  mediaCache.delete(key);
+  mediaCache.set(key, entry);
   return entry;
 };
 
-const cacheMediaItem = (id, item) => {
-  if (!id || !item?.data || item.data.length > MAX_ITEM_BYTES) return;
-  if (mediaCache.has(id)) {
-    const old = mediaCache.get(id);
+const cacheMediaItem = (key, item) => {
+  if (!key || !item?.data || item.data.length > MAX_ITEM_BYTES) return;
+  if (mediaCache.has(key)) {
+    const old = mediaCache.get(key);
     currentCacheBytes -= old.data.length;
-    mediaCache.delete(id);
+    mediaCache.delete(key);
   }
   while (currentCacheBytes + item.data.length > MAX_CACHE_BYTES && mediaCache.size > 0) {
     const oldestKey = mediaCache.keys().next().value;
@@ -28,15 +49,18 @@ const cacheMediaItem = (id, item) => {
     currentCacheBytes -= oldestVal.data.length;
     mediaCache.delete(oldestKey);
   }
-  mediaCache.set(id, item);
+  mediaCache.set(key, item);
   currentCacheBytes += item.data.length;
 };
 
 const evictCachedMedia = (id) => {
-  const entry = mediaCache.get(id);
-  if (entry) {
-    currentCacheBytes -= entry.data.length;
-    mediaCache.delete(id);
+  if (!id) return;
+  for (const key of Array.from(mediaCache.keys())) {
+    if (key === id || key.startsWith(`${id}:`)) {
+      const entry = mediaCache.get(key);
+      if (entry) currentCacheBytes -= entry.data.length;
+      mediaCache.delete(key);
+    }
   }
 };
 
@@ -47,7 +71,10 @@ const serveMediaById = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Media not found' });
     }
 
-    const etag = `"${id}"`;
+    const targetWidth = normalizeRequestedWidth(req.query?.w);
+    const cacheKey = targetWidth ? `${id}:w${targetWidth}` : id;
+    const etag = targetWidth ? `"${id}-w${targetWidth}"` : `"${id}"`;
+
     if (req.headers['if-none-match'] === etag) {
       res.setHeader('Cache-Control', 'public, max-age=31536000, s-maxage=31536000, immutable');
       res.setHeader('CDN-Cache-Control', 'public, max-age=31536000, immutable');
@@ -55,20 +82,41 @@ const serveMediaById = async (req, res, next) => {
       return res.status(304).end();
     }
 
-    let media = getCachedMedia(id);
+    let media = getCachedMedia(cacheKey);
     if (!media) {
-      const record = await prisma.uploadedMedia.findUnique({
-        where: { id },
-        select: { mimeType: true, data: true },
-      });
-      if (!record) {
-        return res.status(404).json({ success: false, message: 'Media not found' });
+      let baseMedia = targetWidth ? getCachedMedia(id) : null;
+      if (!baseMedia) {
+        const record = await prisma.uploadedMedia.findUnique({
+          where: { id },
+          select: { mimeType: true, data: true },
+        });
+        if (!record) {
+          return res.status(404).json({ success: false, message: 'Media not found' });
+        }
+        baseMedia = {
+          mimeType: record.mimeType || 'application/octet-stream',
+          data: Buffer.isBuffer(record.data) ? record.data : Buffer.from(record.data),
+        };
+        cacheMediaItem(id, baseMedia);
       }
-      media = {
-        mimeType: record.mimeType || 'application/octet-stream',
-        data: Buffer.isBuffer(record.data) ? record.data : Buffer.from(record.data),
-      };
-      cacheMediaItem(id, media);
+
+      if (targetWidth && sharp && baseMedia.mimeType.startsWith('image/')) {
+        try {
+          const quality = targetWidth <= 480 ? 75 : 82;
+          const resized = await sharp(baseMedia.data, { failOn: 'none' })
+            .rotate()
+            .resize({ width: targetWidth, height: targetWidth, fit: 'inside', withoutEnlargement: true })
+            .webp({ quality, effort: 4 })
+            .toBuffer();
+          media = { mimeType: 'image/webp', data: resized };
+          cacheMediaItem(cacheKey, media);
+        } catch (convErr) {
+          console.warn(`[Media Resize Warn] ${id}:`, convErr.message);
+          media = baseMedia;
+        }
+      } else {
+        media = baseMedia;
+      }
     }
 
     res.setHeader('Content-Type', media.mimeType);
@@ -111,4 +159,5 @@ module.exports = {
   getCachedMedia,
   cacheMediaItem,
   evictCachedMedia,
+  normalizeRequestedWidth,
 };

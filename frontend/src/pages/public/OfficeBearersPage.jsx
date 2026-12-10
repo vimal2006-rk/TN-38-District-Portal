@@ -1,13 +1,12 @@
-import { useState, useEffect, useMemo, useCallback, memo } from 'react';
+import { useState, useMemo, useCallback, memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Phone } from 'lucide-react';
 import { TN_DISTRICTS } from '../../utils/districtsData';
-import api from '../../services/api';
-import { getCachedData, setCachedData } from '../../utils/clientCache';
 import { optimizeImageUrl } from '../../utils/imageOptimizer';
-import { useAutoRefresh } from '../../hooks/useAutoRefresh';
+import { usePublicResource } from '../../hooks/usePublicResource';
 import SafeImage from '../../components/common/SafeImage';
 import ResponsiveSelect from '../../components/common/ResponsiveSelect';
+import { SlowServerBanner, RetryErrorCard } from '../../components/common/ResourceStatus';
 
 const BearerCard = memo(function BearerCard({ b, isTa }) {
   return (
@@ -54,9 +53,18 @@ export default function OfficeBearersPage() {
   const { t, i18n } = useTranslation();
   const isTa = i18n.language === 'ta';
   const [selectedDistrict, setSelectedDistrict] = useState('all');
-  const initialCached = getCachedData('bearers');
-  const [bearers, setBearers] = useState(initialCached || []);
-  const [loading, setLoading] = useState(!initialCached);
+  const {
+    data: bearers,
+    loading,
+    slowLoad,
+    error,
+    retry,
+  } = usePublicResource({
+    endpoint: '/office-bearers',
+    cacheKey: 'bearers',
+    fallbackValue: [],
+    isTa,
+  });
 
   const handleDistrictChange = useCallback((val) => setSelectedDistrict(val), []);
 
@@ -72,33 +80,6 @@ export default function OfficeBearersPage() {
     ],
     [isTa]
   );
-
-  const fetchBearers = useCallback((isActive = () => true) => {
-    api
-      .get('/office-bearers', { skipDedupe: true })
-      .then((res) => {
-        if (!isActive()) return;
-        const data = res.data?.data || [];
-        setBearers(data);
-        setCachedData('bearers', data);
-      })
-      .catch(() => {
-        if (isActive() && !getCachedData('bearers')) setBearers([]);
-      })
-      .finally(() => {
-        if (isActive()) setLoading(false);
-      });
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    fetchBearers(() => active);
-    return () => {
-      active = false;
-    };
-  }, [fetchBearers]);
-
-  useAutoRefresh('bearers', fetchBearers);
 
   const filtered = useMemo(() => {
     if (selectedDistrict === 'all') return bearers;
@@ -134,11 +115,21 @@ export default function OfficeBearersPage() {
       </div>
 
       {loading ? (
-        <div className="grid grid-cols-1 phone:grid-cols-2 md:grid-cols-3 gap-4 sm:gap-5">
-          {[1, 2, 3].map((n) => (
-            <div key={n} className="bg-white rounded-2xl border border-gray-100 h-44 animate-pulse" />
-          ))}
+        <div className="space-y-6">
+          {slowLoad && <SlowServerBanner isTa={isTa} />}
+          <div className="grid grid-cols-1 phone:grid-cols-2 md:grid-cols-3 gap-4 sm:gap-5">
+            {[1, 2, 3].map((n) => (
+              <div key={n} className="bg-white rounded-2xl border border-gray-100 h-44 animate-pulse" />
+            ))}
+          </div>
         </div>
+      ) : error && bearers.length === 0 ? (
+        <RetryErrorCard
+          isTa={isTa}
+          title={isTa ? 'நிர்வாகிகள் விவரங்களை ஏற்ற முடியவில்லை' : 'Could Not Load Office Bearers'}
+          error={error}
+          onRetry={retry}
+        />
       ) : filtered.length === 0 ? (
         <div className="text-center py-16 bg-white rounded-3xl border border-gray-100 text-gray-500 text-sm">
           {isTa ? 'நிர்வாகிகள் விவரங்கள் எதுவும் இல்லை.' : 'No administration members found.'}

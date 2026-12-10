@@ -1,14 +1,13 @@
-import { useState, useEffect, useCallback, memo } from 'react';
+import { memo } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Newspaper, Calendar, ArrowRight } from 'lucide-react';
-import api from '../../services/api';
-import { getCachedData, setCachedData } from '../../utils/clientCache';
-import { optimizeImageUrl } from '../../utils/imageOptimizer';
-import { useAutoRefresh } from '../../hooks/useAutoRefresh';
+import { buildResponsiveImageProps } from '../../utils/imageOptimizer';
+import { usePublicResource } from '../../hooks/usePublicResource';
 import SafeImage from '../../components/common/SafeImage';
+import { SlowServerBanner, RetryErrorCard } from '../../components/common/ResourceStatus';
 
-const NewsCard = memo(function NewsCard({ item, isTa }) {
+const NewsCard = memo(function NewsCard({ item, isTa, priority = false }) {
   const dateStr = new Date(item.publishedAt || item.createdAt).toLocaleDateString();
   const districtLabel = item.district
     ? isTa
@@ -17,13 +16,21 @@ const NewsCard = memo(function NewsCard({ item, isTa }) {
     : isTa
     ? 'மாநிலம் முழுவதும்'
     : 'Statewide';
+  const imgProps = buildResponsiveImageProps(item.imageUrl, {
+    width: 640,
+    sizes: '(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw',
+  });
 
   return (
     <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden flex flex-col justify-between">
       <SafeImage
-        src={optimizeImageUrl(item.imageUrl, { width: 640 })}
+        src={imgProps.src}
+        srcSet={imgProps.srcSet}
+        sizes={imgProps.sizes}
         alt={isTa ? item.titleTa : item.titleEn}
-        loading="lazy"
+        width={640}
+        height={240}
+        loading={priority ? 'eager' : 'lazy'}
         decoding="async"
         className="h-44 w-full object-cover"
         fallback={
@@ -64,36 +71,18 @@ const NewsCard = memo(function NewsCard({ item, isTa }) {
 export default function NewsPage() {
   const { t, i18n } = useTranslation();
   const isTa = i18n.language === 'ta';
-  const initialCached = getCachedData('news');
-  const [newsList, setNewsList] = useState(initialCached || []);
-  const [loading, setLoading] = useState(!initialCached);
-
-  const fetchNews = useCallback((isActive = () => true) => {
-    api
-      .get('/news', { skipDedupe: true })
-      .then((res) => {
-        if (!isActive()) return;
-        const data = res.data?.data || [];
-        setNewsList(data);
-        setCachedData('news', data);
-      })
-      .catch(() => {
-        if (isActive() && !getCachedData('news')) setNewsList([]);
-      })
-      .finally(() => {
-        if (isActive()) setLoading(false);
-      });
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    fetchNews(() => active);
-    return () => {
-      active = false;
-    };
-  }, [fetchNews]);
-
-  useAutoRefresh('news', fetchNews);
+  const {
+    data: newsList,
+    loading,
+    slowLoad,
+    error,
+    retry,
+  } = usePublicResource({
+    endpoint: '/news',
+    cacheKey: 'news',
+    fallbackValue: [],
+    isTa,
+  });
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-10">
@@ -112,19 +101,29 @@ export default function NewsPage() {
       </div>
 
       {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 laptop:grid-cols-3 gap-5 sm:gap-6">
-          {[1, 2, 3].map((n) => (
-            <div key={n} className="bg-white rounded-2xl border border-gray-100 h-80 animate-pulse" />
-          ))}
+        <div className="space-y-6">
+          {slowLoad && <SlowServerBanner isTa={isTa} />}
+          <div className="grid grid-cols-1 md:grid-cols-2 laptop:grid-cols-3 gap-5 sm:gap-6">
+            {[1, 2, 3].map((n) => (
+              <div key={n} className="bg-white rounded-2xl border border-gray-100 h-80 animate-pulse" />
+            ))}
+          </div>
         </div>
+      ) : error && newsList.length === 0 ? (
+        <RetryErrorCard
+          isTa={isTa}
+          title={isTa ? 'செய்திகளை ஏற்ற முடியவில்லை' : 'Could Not Load News'}
+          error={error}
+          onRetry={retry}
+        />
       ) : newsList.length === 0 ? (
         <div className="text-center py-16 bg-white rounded-3xl border border-gray-100 text-gray-500 text-sm">
           {isTa ? 'தற்போது வெளியிடப்பட்ட செய்திகள் இல்லை.' : 'No published news articles yet.'}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 laptop:grid-cols-3 gap-5 sm:gap-6">
-          {newsList.map((item) => (
-            <NewsCard key={item.id} item={item} isTa={isTa} />
+          {newsList.map((item, idx) => (
+            <NewsCard key={item.id} item={item} isTa={isTa} priority={idx < 3} />
           ))}
         </div>
       )}

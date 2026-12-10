@@ -2,14 +2,18 @@ const prisma = require('../config/database');
 const { logActivity } = require('../services/activityLog.service');
 const { resolveUploadedFileUrl, deleteStoredMediaByUrl } = require('../middleware/upload.middleware');
 const { getCache, setCache, invalidateCache } = require('../utils/cache');
+const { parsePositiveInt, parsePagination, setPublicCacheHeaders } = require('../utils/controllerHelpers');
 
 const getAllNews = async (req, res, next) => {
   try {
-    const { districtId, search, status, page, limit } = req.query;
+    const { districtId, search, status } = req.query;
     const isAdmin = req.user && (req.user.role === 'SUPER_ADMIN' || req.user.role === 'DISTRICT_ADMIN');
 
     const where = {};
-    if (districtId) where.districtId = parseInt(districtId, 10);
+    if (districtId) {
+      const parsedDistrictId = parsePositiveInt(districtId);
+      if (parsedDistrictId) where.districtId = parsedDistrictId;
+    }
 
     if (!isAdmin) {
       where.isPublished = true;
@@ -29,28 +33,44 @@ const getAllNews = async (req, res, next) => {
       ];
     }
 
-    const usePagination = page !== undefined || limit !== undefined;
-    const pageNum = Math.max(1, parseInt(page || '1', 10));
-    const pageSize = Math.min(50, Math.max(1, parseInt(limit || '12', 10)));
+    const { usePagination, pageNum, pageSize } = parsePagination(req.query, 12, 50);
 
-    const cacheKey = !isAdmin && !search && !usePagination ? `news:public:${districtId || 'all'}` : null;
+    const cacheKey = !isAdmin && !search
+      ? `news:public:${districtId || 'all'}:${usePagination ? `${pageNum}:${pageSize}` : 'all'}`
+      : null;
     if (cacheKey) {
       const cached = getCache(cacheKey);
       if (cached) {
-        res.set('Cache-Control', 'public, max-age=0, must-revalidate');
+        setPublicCacheHeaders(res, 60, 300);
         return res.status(200).json(cached);
       }
     }
 
-    const [news, total] = await Promise.all([
-      prisma.news.findMany({
-        where,
-        orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
-        include: { district: { select: { id: true, nameEn: true, nameTa: true } } },
-        ...(usePagination ? { skip: (pageNum - 1) * pageSize, take: pageSize } : {}),
-      }),
-      prisma.news.count({ where }),
-    ]);
+    const [news, total] = await prisma.withQueryTimeout(
+      Promise.all([
+        prisma.news.findMany({
+          where,
+          orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
+          select: {
+            id: true,
+            districtId: true,
+            titleEn: true,
+            titleTa: true,
+            contentEn: true,
+            contentTa: true,
+            imageUrl: true,
+            isPublished: true,
+            publishedAt: true,
+            createdAt: true,
+            district: { select: { id: true, nameEn: true, nameTa: true } },
+          },
+          ...(usePagination ? { skip: (pageNum - 1) * pageSize, take: pageSize } : {}),
+        }),
+        prisma.news.count({ where }),
+      ]),
+      12000,
+      'News list query'
+    );
 
     const payload = {
       success: true,
@@ -64,8 +84,8 @@ const getAllNews = async (req, res, next) => {
     };
 
     if (cacheKey) {
-      setCache(cacheKey, payload, 30000);
-      res.set('Cache-Control', 'public, max-age=0, must-revalidate');
+      setCache(cacheKey, payload, 60000);
+      setPublicCacheHeaders(res, 60, 300);
     } else if (isAdmin) {
       res.set('Cache-Control', 'no-store');
     }
@@ -78,22 +98,29 @@ const getAllNews = async (req, res, next) => {
 
 const getNewsById = async (req, res, next) => {
   try {
-    const { id } = req.params;
+    const newsId = parsePositiveInt(req.params.id);
+    if (!newsId) {
+      return res.status(400).json({ success: false, message: 'Invalid news ID' });
+    }
     const isAdmin = req.user && (req.user.role === 'SUPER_ADMIN' || req.user.role === 'DISTRICT_ADMIN');
 
-    const cacheKey = !isAdmin ? `news:one:${id}` : null;
+    const cacheKey = !isAdmin ? `news:one:${newsId}` : null;
     if (cacheKey) {
       const cached = getCache(cacheKey);
       if (cached) {
-        res.set('Cache-Control', 'public, max-age=0, must-revalidate');
+        setPublicCacheHeaders(res, 60, 300);
         return res.status(200).json(cached);
       }
     }
 
-    const news = await prisma.news.findUnique({
-      where: { id: parseInt(id, 10) },
-      include: { district: { select: { id: true, nameEn: true, nameTa: true } } },
-    });
+    const news = await prisma.withQueryTimeout(
+      prisma.news.findUnique({
+        where: { id: newsId },
+        include: { district: { select: { id: true, nameEn: true, nameTa: true } } },
+      }),
+      10000,
+      'News detail query'
+    );
 
     if (!news || (!isAdmin && !news.isPublished)) {
       return res.status(404).json({ success: false, message: 'News not found' });
@@ -101,8 +128,8 @@ const getNewsById = async (req, res, next) => {
 
     const payload = { success: true, data: news };
     if (cacheKey) {
-      setCache(cacheKey, payload, 30000);
-      res.set('Cache-Control', 'public, max-age=0, must-revalidate');
+      setCache(cacheKey, payload, 60000);
+      setPublicCacheHeaders(res, 60, 300);
     } else if (isAdmin) {
       res.set('Cache-Control', 'no-store');
     }

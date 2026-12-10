@@ -6,6 +6,7 @@ const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const compression = require('compression');
+const { checkDatabaseHealth, disconnectDatabase } = require('./config/database');
 
 // Route imports
 const authRoutes = require('./routes/auth.routes');
@@ -32,27 +33,96 @@ app.set('trust proxy', 1);
 // Performance & Compression middleware
 app.use(compression({ threshold: 1024, level: 6 }));
 
-// Security middleware
+// Security middleware & multi-origin CORS allowlist
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
-app.use(cors({ origin: process.env.FRONTEND_URL || true, credentials: true, maxAge: 86400 }));
+
+const allowedOrigins = (process.env.FRONTEND_URL || '')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.length === 0) return callback(null, true);
+      if (allowedOrigins.includes(origin)) return callback(null, true);
+      if (/^https:\/\/([a-z0-9-]+\.)?tnmssa\.com$/i.test(origin)) return callback(null, true);
+      return callback(new Error('Origin not allowed by CORS policy'));
+    },
+    credentials: true,
+    maxAge: 86400,
+  })
+);
 
 // Serve uploaded media permanently from DB store & legacy local uploads before rate limiting
 app.use('/api/media', mediaRoutes);
 app.use('/media', mediaRoutes);
 app.use('/uploads', express.static(path.join(__dirname, 'uploads'), { maxAge: '7d', etag: true }));
 
-// Body parsers
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+// Body parsers with explicit limits
+app.use(express.json({ limit: '2mb' }));
+app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 
-// Fast lightweight health check (before rate limiters)
-app.get('/api/health', (req, res) => {
-  res.status(200).json({ success: true, status: 'ok', uptime: Math.round(process.uptime()) });
+// Guard every API request from remaining pending indefinitely
+const REQUEST_TIMEOUT_MS = parseInt(process.env.API_REQUEST_TIMEOUT_MS || '25000', 10) || 25000;
+const UPLOAD_TIMEOUT_MS = parseInt(process.env.API_UPLOAD_TIMEOUT_MS || '120000', 10) || 120000;
+
+app.use((req, res, next) => {
+  const isUpload =
+    (req.headers['content-type'] || '').includes('multipart/form-data') ||
+    req.originalUrl.includes('/pdf/');
+  const timeoutMs = isUpload ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS;
+
+  const timer = setTimeout(() => {
+    if (!res.headersSent) {
+      console.error(`[Timeout ${timeoutMs}ms] ${req.method} ${req.originalUrl}`);
+      res.status(504).json({
+        success: false,
+        message: 'Request timed out on the server. Please try again.',
+      });
+    }
+  }, timeoutMs);
+  if (timer.unref) timer.unref();
+
+  res.on('finish', () => clearTimeout(timer));
+  res.on('close', () => clearTimeout(timer));
+  next();
+});
+
+// Fast lightweight health check (supports ?db=1 for explicit PostgreSQL probe)
+app.get('/api/health', async (req, res) => {
+  const memMb = Math.round(process.memoryUsage().rss / (1024 * 1024));
+  if (req.query.db === '1') {
+    try {
+      const dbStatus = await checkDatabaseHealth(5000);
+      return res.status(200).json({
+        success: true,
+        status: 'ok',
+        uptime: Math.round(process.uptime()),
+        memoryMb: memMb,
+        db: dbStatus,
+      });
+    } catch (err) {
+      return res.status(503).json({
+        success: false,
+        status: 'degraded',
+        uptime: Math.round(process.uptime()),
+        memoryMb: memMb,
+        db: { ok: false, message: 'Database unavailable' },
+      });
+    }
+  }
+  return res.status(200).json({
+    success: true,
+    status: 'ok',
+    uptime: Math.round(process.uptime()),
+    memoryMb: memMb,
+  });
 });
 
 // Global rate limiter
 const globalLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
+  windowMs: 15 * 60 * 1000,
   max: 200,
   standardHeaders: true,
   legacyHeaders: false,
@@ -62,7 +132,7 @@ app.use(globalLimiter);
 
 // Stricter auth rate limiter
 const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
+  windowMs: 15 * 60 * 1000,
   max: 10,
   standardHeaders: true,
   legacyHeaders: false,
@@ -88,7 +158,7 @@ app.use('/api/contacts', contactRoutes);
 app.use('/api/translations', translationRoutes);
 
 // 404 handler
-app.use((req, res, next) => {
+app.use((req, res) => {
   res.status(404).json({ success: false, message: `Route ${req.originalUrl} not found` });
 });
 
@@ -96,8 +166,49 @@ app.use((req, res, next) => {
 app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT} in ${process.env.NODE_ENV || 'development'} mode`);
-});
+const server =
+  process.env.START_SERVER === 'false'
+    ? null
+    : app.listen(PORT, () => {
+        console.log(`Server running on port ${PORT} in ${process.env.NODE_ENV || 'development'} mode`);
+      });
+
+// Align Node HTTP keep-alive with Render reverse proxy to avoid intermittent 502s
+if (server) {
+  server.keepAliveTimeout = 65000;
+  server.headersTimeout = 66000;
+}
+
+const shutdown = (signal) => {
+  console.log(`[Shutdown] Received ${signal}. Closing HTTP server and DB connections...`);
+  const forceExitTimer = setTimeout(() => {
+    console.error('[Shutdown] Forced exit after timeout');
+    process.exit(1);
+  }, 8000);
+  if (forceExitTimer.unref) forceExitTimer.unref();
+
+  if (!server) {
+    disconnectDatabase().finally(() => {
+      clearTimeout(forceExitTimer);
+      process.exit(0);
+    });
+    return;
+  }
+
+  server.close(async () => {
+    await disconnectDatabase();
+    clearTimeout(forceExitTimer);
+    process.exit(0);
+  });
+};
+
+if (process.env.NODE_ENV !== 'test') {
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('unhandledRejection', (reason) => {
+    console.error('[UnhandledRejection]', reason?.message || reason);
+  });
+}
 
 module.exports = app;
+module.exports.server = server;

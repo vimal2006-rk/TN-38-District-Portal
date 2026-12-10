@@ -1,57 +1,42 @@
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Calendar, Newspaper } from 'lucide-react';
-import api from '../../services/api';
-import { getCachedData, setCachedData } from '../../utils/clientCache';
-import { useAutoRefresh } from '../../hooks/useAutoRefresh';
 import { optimizeImageUrl } from '../../utils/imageOptimizer';
+import { usePublicResource } from '../../hooks/usePublicResource';
 import SafeImage from '../../components/common/SafeImage';
+import { SlowServerBanner, RetryErrorCard } from '../../components/common/ResourceStatus';
 
 export default function NewsDetailPage() {
   const { id } = useParams();
   const { i18n } = useTranslation();
   const isTa = i18n.language === 'ta';
-  const cached = useMemo(() => getCachedData(`news_${id}`), [id]);
-  const [article, setArticle] = useState(cached);
-  const [loading, setLoading] = useState(!cached);
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  const fetchArticle = useCallback(() => {
-    api
-      .get(`/news/${id}`)
-      .then((res) => {
-        if (!mountedRef.current) return;
-        const data = res.data?.data || null;
-        setArticle(data);
-        if (data) setCachedData(`news_${id}`, data);
-      })
-      .catch(() => {
-        if (mountedRef.current && !getCachedData(`news_${id}`)) setArticle(null);
-      })
-      .finally(() => {
-        if (mountedRef.current) setLoading(false);
-      });
-  }, [id]);
-
-  useEffect(() => {
-    if (!cached) setLoading(true);
-    fetchArticle();
-  }, [cached, fetchArticle]);
-
-  useAutoRefresh([`news_${id}`, 'news'], fetchArticle);
+  const {
+    data: article,
+    loading,
+    slowLoad,
+    error,
+    retry,
+  } = usePublicResource({
+    endpoint: `/news/${id}`,
+    cacheKey: `news_${id}`,
+    refreshKeys: [`news_${id}`, 'news'],
+    fallbackValue: null,
+    isTa,
+  });
 
   if (loading) {
     return (
-      <div className="max-w-4xl mx-auto px-4 py-16 text-center text-sm text-gray-400">
-        {isTa ? 'ஏற்றுகிறது...' : 'Loading article...'}
+      <div className="max-w-4xl mx-auto px-4 py-16 space-y-4 text-center text-sm text-gray-400">
+        {slowLoad && <SlowServerBanner isTa={isTa} />}
+        <p>{isTa ? 'ஏற்றுகிறது...' : 'Loading article...'}</p>
+      </div>
+    );
+  }
+
+  if (error && !article) {
+    return (
+      <div className="max-w-4xl mx-auto px-4 py-16">
+        <RetryErrorCard isTa={isTa} error={error} onRetry={retry} />
       </div>
     );
   }

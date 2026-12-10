@@ -1,24 +1,32 @@
 const prisma = require('../config/database');
 const { getCache, setCache, invalidateCache } = require('../utils/cache');
 const { resolveUploadedFileUrl } = require('../middleware/upload.middleware');
+const { parsePositiveInt, setPublicCacheHeaders } = require('../utils/controllerHelpers');
 
 const getDistrictAdminsByDistrict = async (req, res, next) => {
   try {
-    const { districtId } = req.params;
+    const districtId = parsePositiveInt(req.params.districtId);
+    if (!districtId) {
+      return res.status(400).json({ success: false, message: 'Invalid district ID' });
+    }
     const cacheKey = `districtAdmins:district:${districtId}`;
     const cached = getCache(cacheKey);
     if (cached) {
-      res.set('Cache-Control', 'public, max-age=0, must-revalidate');
+      setPublicCacheHeaders(res, 60, 300);
       return res.status(200).json(cached);
     }
 
-    const admins = await prisma.districtAdministrator.findMany({
-      where: { districtId: parseInt(districtId, 10), isActive: true },
-      orderBy: { sortOrder: 'asc' },
-    });
+    const admins = await prisma.withQueryTimeout(
+      prisma.districtAdministrator.findMany({
+        where: { districtId, isActive: true },
+        orderBy: { sortOrder: 'asc' },
+      }),
+      10000,
+      'District admins query'
+    );
     const payload = { success: true, data: admins };
-    setCache(cacheKey, payload, 30000);
-    res.set('Cache-Control', 'public, max-age=0, must-revalidate');
+    setCache(cacheKey, payload, 60000);
+    setPublicCacheHeaders(res, 60, 300);
     return res.status(200).json(payload);
   } catch (err) {
     next(err);
@@ -31,21 +39,28 @@ const getAllDistrictAdmins = async (req, res, next) => {
     const cacheKey = `districtAdmins:all:${districtId || 'all'}`;
     const cached = getCache(cacheKey);
     if (cached) {
-      res.set('Cache-Control', 'public, max-age=0, must-revalidate');
+      setPublicCacheHeaders(res, 60, 300);
       return res.status(200).json(cached);
     }
 
     const where = { isActive: true };
-    if (districtId) where.districtId = parseInt(districtId, 10);
+    if (districtId) {
+      const parsedDistrictId = parsePositiveInt(districtId);
+      if (parsedDistrictId) where.districtId = parsedDistrictId;
+    }
 
-    const admins = await prisma.districtAdministrator.findMany({
-      where,
-      include: { district: { select: { nameEn: true, nameTa: true } } },
-      orderBy: [{ district: { nameEn: 'asc' } }, { sortOrder: 'asc' }],
-    });
+    const admins = await prisma.withQueryTimeout(
+      prisma.districtAdministrator.findMany({
+        where,
+        include: { district: { select: { nameEn: true, nameTa: true } } },
+        orderBy: [{ district: { nameEn: 'asc' } }, { sortOrder: 'asc' }],
+      }),
+      10000,
+      'All district admins query'
+    );
     const payload = { success: true, data: admins };
-    setCache(cacheKey, payload, 30000);
-    res.set('Cache-Control', 'public, max-age=0, must-revalidate');
+    setCache(cacheKey, payload, 60000);
+    setPublicCacheHeaders(res, 60, 300);
     return res.status(200).json(payload);
   } catch (err) {
     next(err);

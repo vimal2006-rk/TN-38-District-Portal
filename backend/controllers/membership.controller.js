@@ -65,8 +65,16 @@ const calculateAgeFromDob = (dobDate) => {
 
 const generateSerialNumber = async (tx) => {
   const year = new Date().getFullYear();
-  const count = await tx.membershipApplication.count();
-  const seq = String(count + 1).padStart(4, '0');
+  const [count, latest] = await Promise.all([
+    tx.membershipApplication.count(),
+    tx.membershipApplication.findFirst({
+      orderBy: { id: 'desc' },
+      select: { serialNumber: true },
+    }),
+  ]);
+  const lastMatch = latest?.serialNumber?.match(/-(\d+)$/);
+  const lastSeq = lastMatch ? parseInt(lastMatch[1], 10) : 0;
+  const seq = String(Math.max(count, lastSeq) + 1).padStart(4, '0');
   return `TNMSSA-${year}-${seq}`;
 };
 
@@ -74,15 +82,25 @@ const getMembershipConfig = async (req, res, next) => {
   try {
     const cached = getCache('membership:config');
     if (cached) {
-      res.set('Cache-Control', 'public, max-age=0, must-revalidate');
+      res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
       return res.status(200).json(cached);
     }
 
-    const [settings, count] = await Promise.all([
-      getOrCreateSettings(),
-      prisma.membershipApplication.count(),
-    ]);
-    const nextSerialPreview = `TNMSSA-${new Date().getFullYear()}-${String(count + 1).padStart(4, '0')}`;
+    const [settings, count, latest] = await prisma.withQueryTimeout(
+      Promise.all([
+        getOrCreateSettings(),
+        prisma.membershipApplication.count(),
+        prisma.membershipApplication.findFirst({
+          orderBy: { id: 'desc' },
+          select: { serialNumber: true },
+        }),
+      ]),
+      10000,
+      'Membership config query'
+    );
+    const lastMatch = latest?.serialNumber?.match(/-(\d+)$/);
+    const lastSeq = lastMatch ? parseInt(lastMatch[1], 10) : 0;
+    const nextSerialPreview = `TNMSSA-${new Date().getFullYear()}-${String(Math.max(count, lastSeq) + 1).padStart(4, '0')}`;
 
     const payload = {
       success: true,

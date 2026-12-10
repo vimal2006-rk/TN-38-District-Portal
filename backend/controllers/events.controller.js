@@ -2,14 +2,18 @@ const prisma = require('../config/database');
 const { logActivity } = require('../services/activityLog.service');
 const { resolveUploadedFileUrl, deleteStoredMediaByUrl } = require('../middleware/upload.middleware');
 const { getCache, setCache, invalidateCache } = require('../utils/cache');
+const { parsePositiveInt, parsePagination, setPublicCacheHeaders } = require('../utils/controllerHelpers');
 
 const getAllEvents = async (req, res, next) => {
   try {
-    const { districtId, search, status, page, limit } = req.query;
+    const { districtId, search, status } = req.query;
     const isAdmin = req.user && (req.user.role === 'SUPER_ADMIN' || req.user.role === 'DISTRICT_ADMIN');
 
     const where = {};
-    if (districtId) where.districtId = parseInt(districtId, 10);
+    if (districtId) {
+      const parsedDistrictId = parsePositiveInt(districtId);
+      if (parsedDistrictId) where.districtId = parsedDistrictId;
+    }
 
     if (!isAdmin) {
       where.isPublished = true;
@@ -32,28 +36,47 @@ const getAllEvents = async (req, res, next) => {
       ];
     }
 
-    const usePagination = page !== undefined || limit !== undefined;
-    const pageNum = Math.max(1, parseInt(page || '1', 10));
-    const pageSize = Math.min(50, Math.max(1, parseInt(limit || '12', 10)));
+    const { usePagination, pageNum, pageSize } = parsePagination(req.query, 12, 50);
 
-    const cacheKey = !isAdmin && !search && !status && !usePagination ? `events:public:${districtId || 'all'}` : null;
+    const cacheKey = !isAdmin && !search
+      ? `events:public:${districtId || 'all'}:${status || 'ALL'}:${usePagination ? `${pageNum}:${pageSize}` : 'all'}`
+      : null;
     if (cacheKey) {
       const cached = getCache(cacheKey);
       if (cached) {
-        res.set('Cache-Control', 'public, max-age=0, must-revalidate');
+        setPublicCacheHeaders(res, 60, 300);
         return res.status(200).json(cached);
       }
     }
 
-    const [events, total] = await Promise.all([
-      prisma.event.findMany({
-        where,
-        orderBy: { eventDate: 'desc' },
-        include: { district: { select: { id: true, nameEn: true, nameTa: true } } },
-        ...(usePagination ? { skip: (pageNum - 1) * pageSize, take: pageSize } : {}),
-      }),
-      prisma.event.count({ where }),
-    ]);
+    const [events, total] = await prisma.withQueryTimeout(
+      Promise.all([
+        prisma.event.findMany({
+          where,
+          orderBy: { eventDate: 'desc' },
+          select: {
+            id: true,
+            districtId: true,
+            titleEn: true,
+            titleTa: true,
+            descriptionEn: true,
+            descriptionTa: true,
+            eventDate: true,
+            eventTime: true,
+            location: true,
+            imageUrl: true,
+            status: true,
+            isPublished: true,
+            createdAt: true,
+            district: { select: { id: true, nameEn: true, nameTa: true } },
+          },
+          ...(usePagination ? { skip: (pageNum - 1) * pageSize, take: pageSize } : {}),
+        }),
+        prisma.event.count({ where }),
+      ]),
+      12000,
+      'Events list query'
+    );
 
     const payload = {
       success: true,
@@ -67,8 +90,8 @@ const getAllEvents = async (req, res, next) => {
     };
 
     if (cacheKey) {
-      setCache(cacheKey, payload, 30000);
-      res.set('Cache-Control', 'public, max-age=0, must-revalidate');
+      setCache(cacheKey, payload, 60000);
+      setPublicCacheHeaders(res, 60, 300);
     } else if (isAdmin) {
       res.set('Cache-Control', 'no-store');
     }
@@ -81,22 +104,29 @@ const getAllEvents = async (req, res, next) => {
 
 const getEventById = async (req, res, next) => {
   try {
-    const { id } = req.params;
+    const eventId = parsePositiveInt(req.params.id);
+    if (!eventId) {
+      return res.status(400).json({ success: false, message: 'Invalid event ID' });
+    }
     const isAdmin = req.user && (req.user.role === 'SUPER_ADMIN' || req.user.role === 'DISTRICT_ADMIN');
 
-    const cacheKey = !isAdmin ? `events:one:${id}` : null;
+    const cacheKey = !isAdmin ? `events:one:${eventId}` : null;
     if (cacheKey) {
       const cached = getCache(cacheKey);
       if (cached) {
-        res.set('Cache-Control', 'public, max-age=0, must-revalidate');
+        setPublicCacheHeaders(res, 60, 300);
         return res.status(200).json(cached);
       }
     }
 
-    const event = await prisma.event.findUnique({
-      where: { id: parseInt(id, 10) },
-      include: { district: { select: { id: true, nameEn: true, nameTa: true } } },
-    });
+    const event = await prisma.withQueryTimeout(
+      prisma.event.findUnique({
+        where: { id: eventId },
+        include: { district: { select: { id: true, nameEn: true, nameTa: true } } },
+      }),
+      10000,
+      'Event detail query'
+    );
 
     if (!event || (!isAdmin && !event.isPublished)) {
       return res.status(404).json({ success: false, message: 'Event not found' });
@@ -104,8 +134,8 @@ const getEventById = async (req, res, next) => {
 
     const payload = { success: true, data: event };
     if (cacheKey) {
-      setCache(cacheKey, payload, 30000);
-      res.set('Cache-Control', 'public, max-age=0, must-revalidate');
+      setCache(cacheKey, payload, 60000);
+      setPublicCacheHeaders(res, 60, 300);
     } else if (isAdmin) {
       res.set('Cache-Control', 'no-store');
     }
@@ -117,22 +147,29 @@ const getEventById = async (req, res, next) => {
 
 const getEventsByDistrict = async (req, res, next) => {
   try {
-    const { districtId } = req.params;
+    const districtId = parsePositiveInt(req.params.districtId);
+    if (!districtId) {
+      return res.status(400).json({ success: false, message: 'Invalid district ID' });
+    }
     const cacheKey = `events:district:${districtId}`;
     const cached = getCache(cacheKey);
     if (cached) {
-      res.set('Cache-Control', 'public, max-age=0, must-revalidate');
+      setPublicCacheHeaders(res, 60, 300);
       return res.status(200).json(cached);
     }
 
-    const events = await prisma.event.findMany({
-      where: { districtId: parseInt(districtId, 10), isPublished: true },
-      orderBy: { eventDate: 'desc' },
-    });
+    const events = await prisma.withQueryTimeout(
+      prisma.event.findMany({
+        where: { districtId, isPublished: true },
+        orderBy: { eventDate: 'desc' },
+      }),
+      10000,
+      'District events query'
+    );
 
     const payload = { success: true, data: events };
-    setCache(cacheKey, payload, 30000);
-    res.set('Cache-Control', 'public, max-age=0, must-revalidate');
+    setCache(cacheKey, payload, 60000);
+    setPublicCacheHeaders(res, 60, 300);
     return res.status(200).json(payload);
   } catch (err) {
     next(err);
